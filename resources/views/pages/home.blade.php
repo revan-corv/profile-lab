@@ -442,7 +442,13 @@
                         <div>
                             {{-- Avatar --}}
                             @if($t->foto_path)
-                                <img src="{{ asset('storage/' . $t->foto_path) }}" alt="{{ $t->nama }}" class="w-14 h-14 sm:w-16 sm:h-16 rounded-full object-cover mx-auto mb-3.5 border-2 border-[#F4E6C1] ring-2 ring-[#7BA68D]/40 shadow-xs">
+                                @php
+                                    $testimoniImg = str_starts_with($t->foto_path, 'http') ? $t->foto_path : asset('storage/' . ltrim(preg_replace('#^storage/#', '', $t->foto_path), '/'));
+                                @endphp
+                                <img src="{{ $testimoniImg }}" alt="{{ $t->nama }}" class="w-14 h-14 sm:w-16 sm:h-16 rounded-full object-cover mx-auto mb-3.5 border-2 border-[#F4E6C1] ring-2 ring-[#7BA68D]/40 shadow-xs" onerror="this.onerror=null; this.classList.add('hidden'); this.nextElementSibling.classList.remove('hidden');">
+                                <div class="hidden w-14 h-14 sm:w-16 sm:h-16 rounded-full flex items-center justify-center mx-auto mb-3.5 font-extrabold text-lg shadow-xs bg-[#F4E6C1] text-[#172B4D] border border-[#7BA68D]/40">
+                                    {{ strtoupper(substr($t->nama, 0, 1)) }}
+                                </div>
                             @else
                                 <div class="w-14 h-14 sm:w-16 sm:h-16 rounded-full flex items-center justify-center mx-auto mb-3.5 font-extrabold text-lg shadow-xs bg-[#F4E6C1] text-[#172B4D] border border-[#7BA68D]/40">
                                     {{ strtoupper(substr($t->nama, 0, 1)) }}

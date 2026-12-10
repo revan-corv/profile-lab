@@ -108,6 +108,17 @@
                                 @if($b->catatan_admin)
                                     <p class="text-[10px] text-amber-600 dark:text-amber-400 mt-1 italic">Admin: {{ $b->catatan_admin }}</p>
                                 @endif
+                                @if($b->file_surat_path)
+                                    @php
+                                        $suratUrl = str_starts_with($b->file_surat_path, 'http')
+                                            ? $b->file_surat_path
+                                            : asset('storage/' . ltrim(preg_replace('#^storage/#', '', $b->file_surat_path), '/'));
+                                    @endphp
+                                    <a href="{{ $suratUrl }}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 mt-1.5 text-[10px] font-bold text-[#1E3A8A] bg-blue-50 hover:bg-blue-100 px-2 py-0.5 rounded border border-blue-200 transition">
+                                        <svg class="w-3 h-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13"/></svg>
+                                        <span>Lihat Surat</span>
+                                    </a>
+                                @endif
                             </td>
                             <td class="py-3.5 px-5">
                                 <span class="px-2.5 py-1 text-xs font-bold rounded-lg inline-block

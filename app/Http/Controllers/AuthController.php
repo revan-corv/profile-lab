@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Support\MediaStorage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -152,7 +153,12 @@ class AuthController extends Controller
         if ($request->hasFile('avatar')) {
             $file = $request->file('avatar');
             $filename = 'avatar_' . $user->id . '_' . time() . '.' . $file->getClientOriginalExtension();
-            $user->avatar = $file->storeAs('avatars', $filename, 'public');
+            $avatarPath = MediaStorage::store($file, 'avatars', 'public', $filename);
+            if (!$avatarPath) {
+                return back()->withInput()->with('error', 'Gagal mengunggah foto profil ke storage server. Pastikan Supabase Storage (AWS_*) aktif di environment production.');
+            }
+            MediaStorage::delete($user->avatar);
+            $user->avatar = $avatarPath;
         }
 
         if (!empty($validated['password'])) {

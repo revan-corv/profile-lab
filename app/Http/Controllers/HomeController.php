@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\Fasilitas;
 use App\Models\Peminjaman;
+use App\Models\PeminjamanLaboratorium;
+use App\Models\LabBlackoutDate;
 use App\Models\RuangLab;
 use App\Models\MataKuliahPraktikum;
 use App\Models\JadwalRutinLab;
@@ -18,6 +20,7 @@ use App\Models\Berita;
 use App\Models\Galeri;
 use App\Models\Testimoni;
 use App\Models\Faq;
+use App\Support\MediaStorage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -350,7 +353,10 @@ class HomeController extends Controller
         if ($request->hasFile('gambar')) {
             $file = $request->file('gambar');
             $filename = 'thread_' . time() . '_' . rand(100, 999) . '.' . $file->getClientOriginalExtension();
-            $imagePath = $file->storeAs('komunitas_images', $filename, 'public');
+            $imagePath = MediaStorage::store($file, 'komunitas_images', 'public', $filename);
+            if (!$imagePath) {
+                return back()->withInput()->with('error', 'Gagal mengunggah gambar diskusi ke storage server. Pastikan Supabase Storage (AWS_*) aktif di environment production.');
+            }
         }
 
         $user = Auth::user();
@@ -520,6 +526,19 @@ class HomeController extends Controller
     }
 
     /**
+     * Normalisasi string waktu ke format HH:MM:SS agar perbandingan interval selalu konsisten.
+     */
+    private function normalizeTime(?string $time, string $fallback = '07:00:00'): string
+    {
+        if (empty($time)) {
+            return $fallback;
+        }
+
+        $short = substr(trim($time), 0, 5);
+        return strlen($short) === 5 ? $short . ':00' : $fallback;
+    }
+
+    /**
      * Mengecek ketersediaan ruang lab / jadwal peminjaman agar tidak tabrakan dengan jadwal kelas.
      */
     public function cekKetersediaanLab(Request $request): \Illuminate\Http\JsonResponse
@@ -567,6 +586,27 @@ class HomeController extends Controller
         $hari = $daysMap[$tanggal->dayOfWeek] ?? 'Senin';
 
         $currentSesi = $this->resolvePeminjamanSesi($sesi, $tanggal);
+        $jadwalHariIni = [];
+
+        // 0. Cek Blackout Date (Maintenance / Libur Lab)
+        $blackout = LabBlackoutDate::where('is_active', true)
+            ->where(function ($q) use ($ruangLabId) {
+                $q->whereNull('ruang_lab_id')->orWhere('ruang_lab_id', $ruangLabId);
+            })
+            ->where('tanggal_mulai', '<=', $tanggal->toDateString())
+            ->where('tanggal_selesai', '>=', $tanggal->toDateString())
+            ->first();
+
+        if ($blackout) {
+            $jadwalHariIni[] = [
+                'tipe'   => 'Maintenance / Libur',
+                'judul'  => $blackout->keterangan,
+                'dosen'  => 'Admin Laboratorium SI',
+                'jam'    => 'Sepanjang Hari',
+                'status' => 'Terkunci',
+                'badge'  => 'bg-slate-100 text-slate-800 border-slate-300',
+            ];
+        }
 
         // 1. Cek bentrok dengan Jadwal Kelas Praktikum Rutin
         $kelasSchedules = \App\Models\MataKuliahPraktikum::where('ruang_lab_id', $ruangLabId)
@@ -575,11 +615,10 @@ class HomeController extends Controller
             ->get();
 
         $bentrokKelas = null;
-        $jadwalHariIni = [];
 
         foreach ($kelasSchedules as $mk) {
-            $mkStart = $mk->jam_mulai ? substr($mk->jam_mulai, 0, 8) : '08:00:00';
-            $mkEnd   = $mk->jam_selesai ? substr($mk->jam_selesai, 0, 8) : '10:30:00';
+            $mkStart = $this->normalizeTime($mk->jam_mulai, '08:00:00');
+            $mkEnd   = $this->normalizeTime($mk->jam_selesai, '10:30:00');
 
             $jadwalHariIni[] = [
                 'tipe'       => 'Kelas Praktikum',
@@ -633,8 +672,8 @@ class HomeController extends Controller
         $bentrokPeminjaman = null;
         foreach ($peminjamanExisting as $p) {
             $pRange = $this->resolvePeminjamanSesi($p->sesi ?? '', $tanggal);
-            $pStart = $p->jam_mulai ? substr($p->jam_mulai, 0, 8) : $pRange['start'];
-            $pEnd   = $p->jam_selesai ? substr($p->jam_selesai, 0, 8) : $pRange['end'];
+            $pStart = $this->normalizeTime($p->jam_mulai, $pRange['start']);
+            $pEnd   = $this->normalizeTime($p->jam_selesai, $pRange['end']);
 
             $jadwalHariIni[] = [
                 'tipe'       => 'Peminjaman Lab',
@@ -648,6 +687,43 @@ class HomeController extends Controller
             if ($currentSesi['start'] < $pEnd && $currentSesi['end'] > $pStart) {
                 $bentrokPeminjaman = $p;
             }
+        }
+
+        // 2b. Cek bentrok dengan booking pada tabel peminjaman_laboratorium
+        $labBookings = PeminjamanLaboratorium::where('ruang_lab_id', $ruangLabId)
+            ->where('tanggal_peminjaman', $tanggal->toDateString())
+            ->whereIn('status', ['Approved', 'Pending'])
+            ->get();
+
+        foreach ($labBookings as $lb) {
+            $lbStart = $this->normalizeTime($lb->jam_mulai, '07:00:00');
+            $lbEnd   = $this->normalizeTime($lb->jam_selesai, '09:30:00');
+
+            $jadwalHariIni[] = [
+                'tipe'     => 'Peminjaman Ruang',
+                'judul'    => $lb->keperluan,
+                'peminjam' => $lb->nama_peminjam . ' (' . $lb->nim_nip . ')',
+                'jam'      => substr($lbStart, 0, 5) . ' - ' . substr($lbEnd, 0, 5) . ' WIB',
+                'status'   => $lb->status === 'Approved' ? 'Sudah Dipesan (Approved)' : 'Menunggu Konfirmasi',
+                'badge'    => $lb->status === 'Approved' ? 'bg-rose-100 text-rose-800 border-rose-200' : 'bg-amber-100 text-amber-800 border-amber-200',
+            ];
+
+            if (!$bentrokPeminjaman && $currentSesi['start'] < $lbEnd && $currentSesi['end'] > $lbStart) {
+                $bentrokPeminjaman = $lb;
+            }
+        }
+
+        if ($blackout) {
+            return response()->json([
+                'available'       => false,
+                'status'          => 'bentrok_kelas',
+                'conflict_title'  => 'Ruang Lab dalam Masa Maintenance / Libur',
+                'message'         => "Ruangan {$ruang->nama_ruang} pada tanggal {$tanggal->format('d/m/Y')} sedang dikunci: {$blackout->keterangan}.",
+                'jadwal_hari_ini' => $jadwalHariIni,
+                'ruang'           => $ruang->nama_ruang,
+                'hari'            => $hari,
+                'tanggal'         => $tanggal->translatedFormat('d F Y'),
+            ]);
         }
 
         if ($bentrokKelas) {
@@ -743,6 +819,21 @@ class HomeController extends Controller
 
         // Validasi Anti-Bentrok sisi Server jika memilih ruang lab
         if ($ruangId) {
+            $blackout = LabBlackoutDate::where('is_active', true)
+                ->where(function ($q) use ($ruangId) {
+                    $q->whereNull('ruang_lab_id')->orWhere('ruang_lab_id', $ruangId);
+                })
+                ->where('tanggal_mulai', '<=', $tanggalPinjam->toDateString())
+                ->where('tanggal_selesai', '>=', $tanggalPinjam->toDateString())
+                ->first();
+
+            if ($blackout) {
+                return redirect()->back()->withInput()->with(
+                    'error',
+                    "Permohonan Ditolak: Ruang laboratorium sedang dikunci untuk maintenance/libur ({$blackout->keterangan})."
+                );
+            }
+
             $daysMap = [0 => 'Minggu', 1 => 'Senin', 2 => 'Selasa', 3 => 'Rabu', 4 => 'Kamis', 5 => 'Jumat', 6 => 'Sabtu'];
             $hari = $daysMap[$tanggalPinjam->dayOfWeek] ?? 'Senin';
 
@@ -779,25 +870,34 @@ class HomeController extends Controller
                 );
             }
 
-            // Cek peminjaman yang sudah ada (berdasarkan irisan jam)
+            // Cek peminjaman yang sudah ada pada kedua tabel peminjaman (berdasarkan irisan jam)
             $bentrokPinjam = \App\Models\Peminjaman::where('ruang_lab_id', $ruangId)
                 ->where('tanggal_mulai', $tanggalPinjam->toDateString())
                 ->whereIn('status', ['Disetujui'])
-                ->where(function ($q) use ($sesi, $currentSesi) {
-                    $q->where('sesi', $sesi)
-                      ->orWhere(function ($qTime) use ($currentSesi) {
-                          $qTime->whereNotNull('jam_mulai')
-                                ->whereNotNull('jam_selesai')
-                                ->where('jam_mulai', '<', substr($currentSesi['end'], 0, 5))
-                                ->where('jam_selesai', '>', substr($currentSesi['start'], 0, 5));
-                      });
-                })
-                ->first();
+                ->get()
+                ->first(function ($p) use ($sesi, $currentSesi, $tanggalPinjam) {
+                    if ($p->sesi === $sesi) {
+                        return true;
+                    }
+                    $pRange = $this->resolvePeminjamanSesi($p->sesi ?? '', $tanggalPinjam);
+                    $pStart = $this->normalizeTime($p->jam_mulai, $pRange['start']);
+                    $pEnd   = $this->normalizeTime($p->jam_selesai, $pRange['end']);
+                    return $currentSesi['start'] < $pEnd && $currentSesi['end'] > $pStart;
+                });
+
+            if (!$bentrokPinjam) {
+                $bentrokPinjam = PeminjamanLaboratorium::where('ruang_lab_id', $ruangId)
+                    ->where('tanggal_peminjaman', $tanggalPinjam->toDateString())
+                    ->whereIn('status', ['Approved', 'Pending'])
+                    ->where('jam_mulai', '<', $currentSesi['end'])
+                    ->where('jam_selesai', '>', $currentSesi['start'])
+                    ->first();
+            }
 
             if ($bentrokPinjam) {
                 return redirect()->back()->withInput()->with(
                     'error',
-                    "Permohonan Ditolak: Ruang laboratorium pada tanggal {$tanggalPinjam->format('d/m/Y')} sesi {$sesi} sudah disetujui untuk peminjam lain. Silakan pilih sesi lain."
+                    "Permohonan Ditolak: Ruang laboratorium pada tanggal {$tanggalPinjam->format('d/m/Y')} sesi {$sesi} sudah dipesan/disetujui untuk peminjam lain. Silakan pilih sesi lain."
                 );
             }
         }

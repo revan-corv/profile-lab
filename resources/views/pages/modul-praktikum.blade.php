@@ -17,6 +17,7 @@
                 src="{{ $heroImage }}" 
                 alt="Banner Halaman Modul Praktikum Laboratorium SI" 
                 class="w-full h-full object-cover object-center transform scale-102 transition-transform duration-1000"
+                onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1562774053-701939374585?auto=format&fit=crop&w=1920&q=80';"
             />
             <!-- Dark Navy Multi-stop Overlay -->
             <div class="absolute inset-0 bg-gradient-to-r from-[#0F1E38]/95 via-[#172B4D]/88 to-[#172B4D]/75 backdrop-blur-[1px]"></div>

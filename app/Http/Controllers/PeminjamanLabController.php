@@ -13,6 +13,8 @@ use App\Models\PeminjamanLaboratorium;
 use App\Models\LabBlackoutDate;
 use App\Models\MataKuliahPraktikum;
 use App\Models\JadwalRutinLab;
+use App\Models\Peminjaman;
+use App\Support\MediaStorage;
 
 class PeminjamanLabController extends Controller
 {
@@ -78,6 +80,32 @@ class PeminjamanLabController extends Controller
     }
 
     /**
+     * Memetakan rentang waktu peminjaman dari tabel `peminjaman` ke format HH:MM:SS.
+     */
+    private function resolveLegacyPeminjamanRange(Peminjaman $p): array
+    {
+        $start = !empty($p->jam_mulai) ? substr(trim($p->jam_mulai), 0, 5) . ':00' : null;
+        $end   = !empty($p->jam_selesai) ? substr(trim($p->jam_selesai), 0, 5) . ':00' : null;
+        if ($start && $end) {
+            return ['start' => $start, 'end' => $end];
+        }
+
+        $sesiMap = [
+            'Pagi (07:00 - 09:30)'             => ['start' => '07:00:00', 'end' => '09:30:00'],
+            'Pagi ke Siang (09:30 - 12:00)'    => ['start' => '09:30:00', 'end' => '12:00:00'],
+            'Siang (12:35 - 15:05)'            => ['start' => '12:35:00', 'end' => '15:05:00'],
+            'Sore (15:05 - 17:35)'             => ['start' => '15:05:00', 'end' => '17:35:00'],
+            'Weekend Full Day (07:00 - 17:35)' => ['start' => '07:00:00', 'end' => '17:35:00'],
+            'Pagi (08:00 - 12:00)'             => ['start' => '08:00:00', 'end' => '12:00:00'],
+            'Siang (13:00 - 17:00)'            => ['start' => '13:00:00', 'end' => '17:00:00'],
+            'Malam (18:30 - 21:00)'            => ['start' => '18:30:00', 'end' => '21:00:00'],
+            'Full Day (08:00 - 17:00)'         => ['start' => '08:00:00', 'end' => '17:00:00'],
+        ];
+
+        return $sesiMap[$p->sesi ?? ''] ?? ['start' => '07:00:00', 'end' => '09:30:00'];
+    }
+
+    /**
      * Mengambil daftar ruang lab yang aktif beserta spesifikasi.
      */
     public function getRooms(): JsonResponse
@@ -130,12 +158,18 @@ class PeminjamanLabController extends Controller
             ->get()
             ->groupBy('hari');
 
-        // 3. Ambil data peminjaman di bulan ini
+        // 3. Ambil data peminjaman di bulan ini (dari kedua tabel peminjaman)
         $bookings = PeminjamanLaboratorium::where('ruang_lab_id', $ruangLabId)
             ->whereBetween('tanggal_peminjaman', [$startDate->toDateString(), $endDate->toDateString()])
             ->whereIn('status', ['Approved', 'Pending'])
             ->get()
             ->groupBy(fn ($item) => $item->tanggal_peminjaman->format('Y-m-d'));
+
+        $legacyBookings = Peminjaman::where('ruang_lab_id', $ruangLabId)
+            ->whereBetween('tanggal_mulai', [$startDate->toDateString(), $endDate->toDateString()])
+            ->whereIn('status', ['Disetujui', 'Pending'])
+            ->get()
+            ->groupBy(fn ($item) => Carbon::parse($item->tanggal_mulai)->format('Y-m-d'));
 
         $daysMap = [
             0 => 'Minggu',
@@ -173,18 +207,20 @@ class PeminjamanLabController extends Controller
             }
 
             // Hitung okupansi sesi pada hari ini (Weekday: 4 sesi, Weekend: 1 sesi Full Day)
-            $hariPraktikum  = $praktikums->get($hari, collect());
-            $hariRutins     = $jadwalRutins->get($hari, collect());
-            $hariBookings   = $bookings->get($dateStr, collect());
-            $sessionsForDay = $this->getSessionsForDate($current);
-            $totalSessions  = count($sessionsForDay);
+            $hariPraktikum      = $praktikums->get($hari, collect());
+            $hariRutins         = $jadwalRutins->get($hari, collect());
+            $hariBookings       = $bookings->get($dateStr, collect());
+            $hariLegacyBookings = $legacyBookings->get($dateStr, collect());
+            $sessionsForDay     = $this->getSessionsForDate($current);
+            $totalSessions      = count($sessionsForDay);
 
-            $totalAgendas = $hariPraktikum->count() + $hariRutins->count() + $hariBookings->count();
+            $totalAgendas = $hariPraktikum->count() + $hariRutins->count() + $hariBookings->count() + $hariLegacyBookings->count();
 
             // Evaluasi status sesi pada hari berjalan
             $terisiCount = 0;
-            $hasBooking  = $hariBookings->count() > 0;
-            $hasApproved = $hariBookings->contains(fn($b) => $b->status === 'Approved');
+            $hasBooking  = ($hariBookings->count() + $hariLegacyBookings->count()) > 0;
+            $hasApproved = $hariBookings->contains(fn($b) => $b->status === 'Approved')
+                || $hariLegacyBookings->contains(fn($p) => $p->status === 'Disetujui');
 
             foreach ($sessionsForDay as $sesi) {
                 $bentrok = false;
@@ -211,12 +247,21 @@ class PeminjamanLabController extends Controller
                     }
                 }
 
-                // Cek irisan booking
+                // Cek irisan booking (PeminjamanLaboratorium + Peminjaman)
                 if (!$bentrok) {
                     foreach ($hariBookings as $b) {
                         $bStart = substr($b->jam_mulai, 0, 8);
                         $bEnd   = substr($b->jam_selesai, 0, 8);
                         if ($sesi['start'] < $bEnd && $sesi['end'] > $bStart) {
+                            $bentrok = true;
+                            break;
+                        }
+                    }
+                }
+                if (!$bentrok) {
+                    foreach ($hariLegacyBookings as $p) {
+                        $pRange = $this->resolveLegacyPeminjamanRange($p);
+                        if ($sesi['start'] < $pRange['end'] && $sesi['end'] > $pRange['start']) {
                             $bentrok = true;
                             break;
                         }
@@ -253,7 +298,7 @@ class PeminjamanLabController extends Controller
                         'status'      => 'partial',
                         'color'       => 'amber',
                         'badge'       => 'Lagi Dibooking',
-                        'keterangan'  => ($terisiCount) . ' dari ' . $totalSessions . ' sesi terisi (' . $hariBookings->count() . ' booking ' . $statusText . ')',
+                        'keterangan'  => ($terisiCount) . ' dari ' . $totalSessions . ' sesi terisi (' . ($hariBookings->count() + $hariLegacyBookings->count()) . ' booking ' . $statusText . ')',
                         'count'       => $totalAgendas,
                         'has_booking' => true,
                     ];
@@ -348,10 +393,15 @@ class PeminjamanLabController extends Controller
             ->orderBy('jam_mulai')
             ->get();
 
-        // 3. Peminjaman Hari Ini
+        // 3. Peminjaman Hari Ini (dari kedua tabel peminjaman)
         $bookings = PeminjamanLaboratorium::where('ruang_lab_id', $ruangLabId)
             ->where('tanggal_peminjaman', $tanggal->toDateString())
             ->whereIn('status', ['Approved', 'Pending'])
+            ->get();
+
+        $legacyBookings = Peminjaman::where('ruang_lab_id', $ruangLabId)
+            ->where('tanggal_mulai', $tanggal->toDateString())
+            ->whereIn('status', ['Disetujui', 'Pending'])
             ->get();
 
         $agendas = [];
@@ -408,6 +458,22 @@ class PeminjamanLabController extends Controller
             ];
         }
 
+        foreach ($legacyBookings as $p) {
+            $pRange = $this->resolveLegacyPeminjamanRange($p);
+            $pStart = substr($pRange['start'], 0, 5);
+            $pEnd   = substr($pRange['end'], 0, 5);
+            $statusLabel = $p->status === 'Disetujui' ? 'Lagi Dibooking (Disetujui)' : 'Lagi Dibooking (Menunggu Review)';
+            $agendas[] = [
+                'tipe'       => 'Peminjaman Lab',
+                'judul'      => $p->keperluan,
+                'peminjam'   => $p->nama_peminjam . ' (' . $p->nim_nip . ')',
+                'jam'        => "{$pStart} - {$pEnd} WIB",
+                'status'     => $statusLabel,
+                'badge'      => $p->status === 'Disetujui' ? 'bg-rose-100 text-rose-800 border-rose-200' : 'bg-amber-100 text-amber-800 border-amber-200',
+                'is_booking' => true,
+            ];
+        }
+
         // 4. Hitung Ketersediaan Sesi (Weekday: 4 sesi, Weekend: 1 sesi Full Day)
         $sesiList = [];
         $sessionsForDay = $this->getSessionsForDate($tanggal);
@@ -445,7 +511,7 @@ class PeminjamanLabController extends Controller
                     }
                 }
 
-                // Cek booking
+                // Cek booking (PeminjamanLaboratorium + Peminjaman)
                 if ($isAvailable) {
                     foreach ($bookings as $b) {
                         $bStart = substr($b->jam_mulai, 0, 8);
@@ -454,6 +520,17 @@ class PeminjamanLabController extends Controller
                             $isAvailable = false;
                             $isBooked    = true;
                             $clashWith   = "Lagi Dibooking: {$b->keperluan} ({$b->nama_peminjam})";
+                            break;
+                        }
+                    }
+                }
+                if ($isAvailable) {
+                    foreach ($legacyBookings as $p) {
+                        $pRange = $this->resolveLegacyPeminjamanRange($p);
+                        if ($sesi['start'] < $pRange['end'] && $sesi['end'] > $pRange['start']) {
+                            $isAvailable = false;
+                            $isBooked    = true;
+                            $clashWith   = "Lagi Dibooking: {$p->keperluan} ({$p->nama_peminjam})";
                             break;
                         }
                     }
@@ -585,6 +662,25 @@ class PeminjamanLabController extends Controller
             ]);
         }
 
+        // 3b. Cek Overlap dengan Peminjaman pada tabel `peminjaman`
+        $legacyBentrok = Peminjaman::where('ruang_lab_id', $ruangLabId)
+            ->where('tanggal_mulai', $tanggal->toDateString())
+            ->whereIn('status', ['Disetujui', 'Pending'])
+            ->get()
+            ->first(function ($p) use ($jamMulai, $jamSelesai) {
+                $pRange = $this->resolveLegacyPeminjamanRange($p);
+                return $jamMulai < $pRange['end'] && $jamSelesai > $pRange['start'];
+            });
+
+        if ($legacyBentrok) {
+            $pRange = $this->resolveLegacyPeminjamanRange($legacyBentrok);
+            $jamStr = substr($pRange['start'], 0, 5) . ' - ' . substr($pRange['end'], 0, 5) . ' WIB';
+            return response()->json([
+                'available' => false,
+                'message'   => "Slot waktu telah dipesan oleh {$legacyBentrok->nama_peminjam} ({$jamStr}) untuk agenda: {$legacyBentrok->keperluan}.",
+            ]);
+        }
+
         return response()->json([
             'available' => true,
             'message'   => 'Slot waktu laboratorium tersedia!',
@@ -625,7 +721,14 @@ class PeminjamanLabController extends Controller
         if ($request->hasFile('file_surat')) {
             $file = $request->file('file_surat');
             $filename = 'surat_' . time() . '_' . Str::slug($validated['nim_nip']) . '.' . $file->getClientOriginalExtension();
-            $filePath = $file->storeAs('surat_izin_lab', $filename, 'public');
+            $filePath = MediaStorage::store($file, 'surat_izin_lab', 'public', $filename);
+            if (!$filePath) {
+                $msg = 'Gagal mengunggah berkas surat ke storage server. Pastikan Supabase Storage (AWS_*) aktif di environment production.';
+                if ($request->wantsJson()) {
+                    return response()->json(['status' => 'error', 'message' => $msg], 500);
+                }
+                return back()->withErrors(['file_surat' => $msg])->withInput();
+            }
         }
 
         // Gunakan Transaction dengan Pessimistic Concurrency Lock untuk mencegah race condition
@@ -675,6 +778,21 @@ class PeminjamanLabController extends Controller
 
                 if ($bentrokBooking) {
                     throw new \Exception("Slot waktu telah terisi oleh peminjaman lain ({$bentrokBooking->nama_peminjam}).");
+                }
+
+                // 2b. Cek Bentrok Peminjaman di tabel `peminjaman`
+                $legacyBentrok = Peminjaman::where('ruang_lab_id', $validated['ruang_lab_id'])
+                    ->where('tanggal_mulai', $validated['tanggal_peminjaman'])
+                    ->whereIn('status', ['Disetujui', 'Pending'])
+                    ->lockForUpdate()
+                    ->get()
+                    ->first(function ($p) use ($jamMulai, $jamSelesai) {
+                        $pRange = $this->resolveLegacyPeminjamanRange($p);
+                        return $jamMulai < $pRange['end'] && $jamSelesai > $pRange['start'];
+                    });
+
+                if ($legacyBentrok) {
+                    throw new \Exception("Slot waktu telah terisi oleh peminjaman lain ({$legacyBentrok->nama_peminjam}).");
                 }
 
                 // 3. Generate Kode Booking Unik: LAB-YYYYMMDD-XXXX

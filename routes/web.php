@@ -170,22 +170,32 @@ Route::get('/storage/{path}', function (string $path) {
         abort(404);
     }
 
-    $disk = Storage::disk('public');
+    $cleanPath = ltrim($path, '/');
+    $bakedBase = realpath(storage_path('app/public'));
+    $bakedFile = $bakedBase ? realpath($bakedBase . DIRECTORY_SEPARATOR . $cleanPath) : false;
 
-    if (in_array(config('filesystems.disks.public.driver'), ['s3', 'supabase-s3'], true) && config('filesystems.disks.public.url')) {
-        return redirect()->away($disk->url($path), 302, [
+    if ($bakedFile && $bakedBase && str_starts_with($bakedFile, $bakedBase . DIRECTORY_SEPARATOR) && is_file($bakedFile)) {
+        return response()->file($bakedFile, [
             'Cache-Control' => 'public, max-age=86400',
         ]);
     }
 
-    if (! $disk->exists($path)) {
+    $disk = Storage::disk('public');
+
+    if (in_array(config('filesystems.disks.public.driver'), ['s3', 'supabase-s3'], true) && config('filesystems.disks.public.url')) {
+        return redirect()->away($disk->url($cleanPath), 302, [
+            'Cache-Control' => 'public, max-age=86400',
+        ]);
+    }
+
+    if (! $disk->exists($cleanPath)) {
         abort(404);
     }
 
-    $mime = $disk->mimeType($path) ?: 'application/octet-stream';
+    $mime = $disk->mimeType($cleanPath) ?: 'application/octet-stream';
 
-    return response()->stream(function () use ($disk, $path) {
-        $stream = $disk->readStream($path);
+    return response()->stream(function () use ($disk, $cleanPath) {
+        $stream = $disk->readStream($cleanPath);
         if (is_resource($stream)) {
             fpassthru($stream);
             fclose($stream);

@@ -25,12 +25,12 @@ Buka **Project Settings → Environment Variables**, lalu tambahkan variabel ber
 | `APP_ENV` | `production` | Wajib `production` |
 | `APP_DEBUG` | `false` | Wajib `false` di production agar stack trace tidak bocor |
 | `APP_KEY` | `base64:<hasil-key-generate>` | Generate lokal dengan `php artisan key:generate --show`, jangan masukkan ke repo |
-| `APP_URL` | `https://profile-lab_SI.vercel.app` | URL domain Vercel Anda (atau custom domain) |
+| `APP_URL` | `https://profile-lab-nu.vercel.app` | URL domain Vercel Anda (atau custom domain) |
 | `DB_CONNECTION` | `pgsql` | Driver database PostgreSQL |
-| `DB_HOST` | `aws-0-ap-southeast-1.pooler.supabase.com` | Host Supabase (disarankan Connection Pooler untuk serverless) |
+| `DB_HOST` | `aws-0-ap-northeast-1.pooler.supabase.com` | Host Supabase (disarankan Connection Pooler untuk serverless) |
 | `DB_PORT` | `6543` | Port Supabase Pooler (`6543` untuk Transaction Pooler, `5432` untuk Session/Direct) |
 | `DB_DATABASE` | `postgres` | Nama database Supabase |
-| `DB_USERNAME` | `postgres.<project-ref>` | Username database dari dashboard Supabase |
+| `DB_USERNAME` | `postgres.iyrbeawzelizzmlpcosu` | Username database (`postgres.<project-ref>`) dari dashboard Supabase |
 | `DB_PASSWORD` | `<password-database-supabase>` | Password database Supabase (isi manual di Vercel, jangan di-commit) |
 | `DB_SSLMODE` | `require` | Wajib untuk koneksi TLS ke Supabase |
 | `SESSION_DRIVER` | `database` | Menyimpan session ke tabel `sessions` di PostgreSQL |
@@ -58,10 +58,10 @@ Agar fitur upload (gambar komunitas, avatar, surat izin lab, berita, modul prakt
 |---|---|---|
 | `AWS_ACCESS_KEY_ID` | `<s3-access-key-id>` | Dari Supabase Storage → S3 Access Keys |
 | `AWS_SECRET_ACCESS_KEY` | `<s3-secret-access-key>` | Dari Supabase Storage → S3 Access Keys |
-| `AWS_DEFAULT_REGION` | `ap-southeast-1` | Sesuaikan dengan Region project Supabase |
+| `AWS_DEFAULT_REGION` | `ap-northeast-1` | Sesuaikan dengan Region project Supabase Anda |
 | `AWS_BUCKET` | `uploads` | Nama bucket yang dibuat di Supabase Storage |
-| `AWS_ENDPOINT` | `https://<project-ref>.storage.supabase.co/storage/v1/s3` | S3 Endpoint dari dashboard Supabase |
-| `AWS_URL` | `https://<project-ref>.supabase.co/storage/v1/object/public/uploads` | URL publik bucket (opsional; kosongkan jika bucket Private) |
+| `AWS_ENDPOINT` | `https://iyrbeawzelizzmlpcosu.storage.supabase.co/storage/v1/s3` | S3 Endpoint (`https://<project-ref>.storage.supabase.co/storage/v1/s3`) dari dashboard Supabase |
+| `AWS_URL` | `https://iyrbeawzelizzmlpcosu.supabase.co/storage/v1/object/public/uploads` | URL publik bucket (opsional; kosongkan jika bucket Private) |
 | `AWS_USE_PATH_STYLE_ENDPOINT` | `true` | Wajib `true` untuk Supabase Storage S3 |
 
 ---

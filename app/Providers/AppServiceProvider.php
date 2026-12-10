@@ -42,7 +42,7 @@ class AppServiceProvider extends ServiceProvider
             $adapter = new SupabaseS3Adapter(
                 key: (string) ($config['key'] ?? ''),
                 secret: (string) ($config['secret'] ?? ''),
-                region: (string) ($config['region'] ?? 'ap-southeast-1'),
+                region: (string) ($config['region'] ?? 'ap-northeast-1'),
                 bucket: (string) ($config['bucket'] ?? ''),
                 endpoint: (string) ($config['endpoint'] ?? ''),
                 publicUrl: $config['url'] ?? null,

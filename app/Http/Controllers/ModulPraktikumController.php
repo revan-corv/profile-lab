@@ -7,6 +7,7 @@ use App\Models\ModulPraktikum;
 use App\Models\PengaturanHalaman;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Illuminate\View\View;
 use Illuminate\Http\JsonResponse;
@@ -100,38 +101,50 @@ class ModulPraktikumController extends Controller
      * Level 3: Secure PDF Streaming Controller (Zero-Download Guarantee)
      * Mengalirkan binary file PDF ke PDF.js canvas tanpa header attachment.
      */
-    public function streamSecure(ModulPraktikum $modul): StreamedResponse
+    public function streamSecure(ModulPraktikum $modul): StreamedResponse|BinaryFileResponse
     {
-        // Periksa apakah file berada di disk private/local atau legacy public
-        $disk = 'local';
-        if (!Storage::disk('local')->exists($modul->file_path)) {
-            if (Storage::disk('public')->exists($modul->file_path)) {
-                $disk = 'public';
-            } else {
-                abort(404, 'Berkas dokumen modul tidak ditemukan di penyimpanan server.');
+        $cleanPath = ltrim((string) $modul->file_path, '/');
+        if ($cleanPath === '' || str_contains($cleanPath, '..')) {
+            abort(404, 'Berkas dokumen modul tidak valid.');
+        }
+
+        $headers = [
+            'Content-Type'           => 'application/pdf',
+            'Content-Disposition'    => 'inline; filename="modul-praktikum.pdf"',
+            'Cache-Control'          => 'private, no-store, no-cache, must-revalidate, max-age=0',
+            'Pragma'                 => 'no-cache',
+            'X-Content-Type-Options' => 'nosniff',
+            'X-Frame-Options'        => 'SAMEORIGIN',
+        ];
+
+        // Periksa apakah file berada di disk private/local atau public
+        $disk = null;
+        if (Storage::disk('local')->exists($cleanPath)) {
+            $disk = 'local';
+        } elseif (Storage::disk('public')->exists($cleanPath)) {
+            $disk = 'public';
+        } else {
+            $bakedBase = realpath(storage_path('app/public'));
+            $bakedFile = $bakedBase ? realpath($bakedBase . DIRECTORY_SEPARATOR . $cleanPath) : false;
+            if ($bakedFile && $bakedBase && str_starts_with($bakedFile, $bakedBase . DIRECTORY_SEPARATOR) && is_file($bakedFile)) {
+                $modul->increment('total_views');
+                return response()->file($bakedFile, $headers);
             }
+            abort(404, 'Berkas dokumen modul tidak ditemukan di penyimpanan server.');
         }
 
         // Catat metrik jumlah pembaca
         $modul->increment('total_views');
 
         $storageDisk = Storage::disk($disk);
-        $filePath    = $modul->file_path;
 
-        return response()->stream(function () use ($storageDisk, $filePath) {
-            $stream = $storageDisk->readStream($filePath);
+        return response()->stream(function () use ($storageDisk, $cleanPath) {
+            $stream = $storageDisk->readStream($cleanPath);
             fpassthru($stream);
             if (is_resource($stream)) {
                 fclose($stream);
             }
-        }, 200, [
-            'Content-Type'              => 'application/pdf',
-            'Content-Disposition'       => 'inline; filename="modul-praktikum.pdf"',
-            'Cache-Control'             => 'private, no-store, no-cache, must-revalidate, max-age=0',
-            'Pragma'                    => 'no-cache',
-            'X-Content-Type-Options'    => 'nosniff',
-            'X-Frame-Options'           => 'SAMEORIGIN',
-        ]);
+        }, 200, $headers);
     }
 }
 

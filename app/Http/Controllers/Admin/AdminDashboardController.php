@@ -24,10 +24,10 @@ use App\Models\Galeri;
 use App\Models\Testimoni;
 use App\Models\Layanan;
 use App\Models\PengaturanHalaman;
+use App\Support\MediaStorage;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -272,7 +272,7 @@ class AdminDashboardController extends Controller
     {
         $validated = $request->validate([
             'ruang_lab_id'   => 'nullable|exists:ruang_lab,id',
-            'hari'           => 'required|in:Senin,Selasa,Rabu,Kamis,Jumat,Sabtu',
+            'hari'           => 'required|in:Senin,Selasa,Rabu,Kamis,Jumat,Sabtu,Minggu',
             'jam_mulai'      => 'required|string|max:8',
             'jam_selesai'    => 'required|string|max:8',
             'kelas'          => 'nullable|string|max:10',
@@ -324,10 +324,12 @@ class AdminDashboardController extends Controller
         $banner = PengaturanHalaman::firstOrNew(['page_key' => 'modul_praktikum_hero']);
 
         if ($request->hasFile('hero_image')) {
-            if ($banner->hero_image_path && !str_starts_with($banner->hero_image_path, 'http') && Storage::disk('public')->exists($banner->hero_image_path)) {
-                Storage::disk('public')->delete($banner->hero_image_path);
+            $newBannerPath = MediaStorage::store($request->file('hero_image'), 'banners');
+            if (!$newBannerPath) {
+                return back()->withInput()->with('error', 'Gagal mengunggah gambar banner ke storage server. Pastikan Supabase Storage (AWS_*) aktif di environment production.');
             }
-            $banner->hero_image_path = $request->file('hero_image')->store('banners', 'public');
+            MediaStorage::delete($banner->hero_image_path);
+            $banner->hero_image_path = $newBannerPath;
         }
 
         $banner->hero_title      = $validated['hero_title'];
@@ -352,9 +354,9 @@ class AdminDashboardController extends Controller
         ]);
 
         // Simpan ke private/local storage agar terlindungi dari direct public link
-        $filePath = $request->file('file_modul')->store('modul_praktikum', 'local');
+        $filePath = MediaStorage::store($request->file('file_modul'), 'modul_praktikum', 'local');
         if (!$filePath) {
-            return back()->with('error', 'Gagal mengunggah berkas PDF modul ke penyimpanan server. Pastikan konfigurasi storage aktif.');
+            return back()->withInput()->with('error', 'Gagal mengunggah berkas PDF modul ke penyimpanan server. Pastikan konfigurasi storage aktif.');
         }
 
         ModulPraktikum::create([
@@ -375,11 +377,8 @@ class AdminDashboardController extends Controller
     public function destroyModul(ModulPraktikum $modul): RedirectResponse
     {
         if ($modul->file_path) {
-            if (Storage::disk('local')->exists($modul->file_path)) {
-                Storage::disk('local')->delete($modul->file_path);
-            } elseif (Storage::disk('public')->exists($modul->file_path)) {
-                Storage::disk('public')->delete($modul->file_path);
-            }
+            MediaStorage::delete($modul->file_path, 'local');
+            MediaStorage::delete($modul->file_path, 'public');
         }
         $modul->delete();
 
@@ -399,14 +398,15 @@ class AdminDashboardController extends Controller
         ]);
 
         if ($request->hasFile('file_modul')) {
-            if ($modul->file_path) {
-                if (Storage::disk('local')->exists($modul->file_path)) {
-                    Storage::disk('local')->delete($modul->file_path);
-                } elseif (Storage::disk('public')->exists($modul->file_path)) {
-                    Storage::disk('public')->delete($modul->file_path);
-                }
+            $newFilePath = MediaStorage::store($request->file('file_modul'), 'modul_praktikum', 'local');
+            if (!$newFilePath) {
+                return back()->withInput()->with('error', 'Gagal mengunggah berkas PDF modul ke penyimpanan server. Pastikan konfigurasi storage aktif.');
             }
-            $modul->file_path = $request->file('file_modul')->store('modul_praktikum', 'local');
+            if ($modul->file_path) {
+                MediaStorage::delete($modul->file_path, 'local');
+                MediaStorage::delete($modul->file_path, 'public');
+            }
+            $modul->file_path = $newFilePath;
         }
 
         $modul->mata_kuliah_id = $validated['mata_kuliah_id'];
@@ -452,7 +452,10 @@ class AdminDashboardController extends Controller
 
         $fotoPath = null;
         if ($request->hasFile('foto')) {
-            $fotoPath = $request->file('foto')->store('fasilitas', 'public');
+            $fotoPath = MediaStorage::store($request->file('foto'), 'fasilitas');
+            if (!$fotoPath) {
+                return back()->withInput()->with('error', 'Gagal mengunggah foto fasilitas ke storage server. Pastikan Supabase Storage (AWS_*) aktif di environment production.');
+            }
         }
 
         $bisaDipinjam = Auth::user()?->role === 'superadmin'
@@ -495,10 +498,12 @@ class AdminDashboardController extends Controller
         }
 
         if ($request->hasFile('foto')) {
-            if ($fasilitas->foto_path && Storage::disk('public')->exists($fasilitas->foto_path)) {
-                Storage::disk('public')->delete($fasilitas->foto_path);
+            $newFotoPath = MediaStorage::store($request->file('foto'), 'fasilitas');
+            if (!$newFotoPath) {
+                return back()->withInput()->with('error', 'Gagal mengunggah foto fasilitas ke storage server. Pastikan Supabase Storage (AWS_*) aktif di environment production.');
             }
-            $fasilitas->foto_path = $request->file('foto')->store('fasilitas', 'public');
+            MediaStorage::delete($fasilitas->foto_path);
+            $fasilitas->foto_path = $newFotoPath;
         }
 
         $bisaDipinjam = Auth::user()?->role === 'superadmin'
@@ -543,9 +548,7 @@ class AdminDashboardController extends Controller
 
     public function destroyFasilitas(Fasilitas $fasilitas): RedirectResponse
     {
-        if ($fasilitas->foto_path && Storage::disk('public')->exists($fasilitas->foto_path)) {
-            Storage::disk('public')->delete($fasilitas->foto_path);
-        }
+        MediaStorage::delete($fasilitas->foto_path);
         $fasilitas->delete();
         return back()->with('success', 'Fasilitas berhasil dihapus.');
     }
@@ -651,7 +654,20 @@ class AdminDashboardController extends Controller
 
         $thumbnailPath = null;
         if ($request->hasFile('thumbnail')) {
-            $thumbnailPath = $request->file('thumbnail')->store('events', 'public');
+            $thumbnailPath = MediaStorage::store($request->file('thumbnail'), 'events');
+            if (!$thumbnailPath) {
+                return back()->withInput()->with('error', 'Gagal mengunggah poster event ke storage server. Pastikan Supabase Storage (AWS_*) aktif di environment production.');
+            }
+        }
+
+        $archivePath = null;
+        $archiveFile = $request->file('archive_file');
+        if ($archiveFile) {
+            $archivePath = MediaStorage::store($archiveFile, 'event_materials');
+            if (!$archivePath) {
+                MediaStorage::delete($thumbnailPath);
+                return back()->withInput()->with('error', 'Gagal mengunggah berkas arsip ke storage server. Pastikan Supabase Storage (AWS_*) aktif di environment production.');
+            }
         }
 
         $event = Event::create([
@@ -667,24 +683,20 @@ class AdminDashboardController extends Controller
             'status_registrasi' => 'Closed',
         ]);
 
-        if ($request->hasFile('archive_file')) {
-            $file = $request->file('archive_file');
-            $ext = strtolower($file->getClientOriginalExtension());
+        if ($archiveFile && $archivePath) {
+            $ext = strtolower($archiveFile->getClientOriginalExtension());
             $tipe = match (true) {
                 $ext === 'pdf' => 'pdf',
                 in_array($ext, ['ppt', 'pptx']) => 'ppt',
                 in_array($ext, ['jpg', 'jpeg', 'png', 'webp']) => 'image',
                 default => 'doc',
             };
-            $archivePath = $file->store('event_materials', 'public');
-            if ($archivePath) {
-                EventMaterial::create([
-                    'event_id'  => $event->id,
-                    'nama'      => $validated['archive_title'] ?: $file->getClientOriginalName(),
-                    'tipe'      => $tipe,
-                    'file_path' => $archivePath,
-                ]);
-            }
+            EventMaterial::create([
+                'event_id'  => $event->id,
+                'nama'      => $validated['archive_title'] ?: $archiveFile->getClientOriginalName(),
+                'tipe'      => $tipe,
+                'file_path' => $archivePath,
+            ]);
         }
 
         if (!empty($validated['archive_link'])) {
@@ -720,9 +732,9 @@ class AdminDashboardController extends Controller
                 in_array($ext, ['jpg', 'jpeg', 'png', 'webp']) => 'image',
                 default => 'doc',
             };
-            $archivePath = $file->store('event_materials', 'public');
+            $archivePath = MediaStorage::store($file, 'event_materials');
             if (!$archivePath) {
-                return back()->with('error', 'Gagal mengunggah berkas arsip ke storage server.');
+                return back()->withInput()->with('error', 'Gagal mengunggah berkas arsip ke storage server. Pastikan Supabase Storage (AWS_*) aktif di environment production.');
             }
             EventMaterial::create([
                 'event_id'  => $event->id,
@@ -746,9 +758,7 @@ class AdminDashboardController extends Controller
 
     public function destroyEventMaterial(EventMaterial $material): RedirectResponse
     {
-        if ($material->file_path && Storage::disk('public')->exists($material->file_path)) {
-            Storage::disk('public')->delete($material->file_path);
-        }
+        MediaStorage::delete($material->file_path);
         $material->delete();
         return back()->with('success', 'Berkas arsip berhasil dihapus.');
     }
@@ -766,10 +776,12 @@ class AdminDashboardController extends Controller
         ]);
 
         if ($request->hasFile('thumbnail')) {
-            if ($event->thumbnail_path && Storage::disk('public')->exists($event->thumbnail_path)) {
-                Storage::disk('public')->delete($event->thumbnail_path);
+            $newThumbnailPath = MediaStorage::store($request->file('thumbnail'), 'events');
+            if (!$newThumbnailPath) {
+                return back()->withInput()->with('error', 'Gagal mengunggah poster event ke storage server. Pastikan Supabase Storage (AWS_*) aktif di environment production.');
             }
-            $event->thumbnail_path = $request->file('thumbnail')->store('events', 'public');
+            MediaStorage::delete($event->thumbnail_path);
+            $event->thumbnail_path = $newThumbnailPath;
         }
 
         $event->update([
@@ -786,13 +798,9 @@ class AdminDashboardController extends Controller
 
     public function destroyEvent(Event $event): RedirectResponse
     {
-        if ($event->thumbnail_path && Storage::disk('public')->exists($event->thumbnail_path)) {
-            Storage::disk('public')->delete($event->thumbnail_path);
-        }
+        MediaStorage::delete($event->thumbnail_path);
         foreach ($event->materials as $mat) {
-            if ($mat->file_path && Storage::disk('public')->exists($mat->file_path)) {
-                Storage::disk('public')->delete($mat->file_path);
-            }
+            MediaStorage::delete($mat->file_path);
         }
         $event->delete();
         return back()->with('success', 'Event berhasil dihapus.');
@@ -843,7 +851,10 @@ class AdminDashboardController extends Controller
 
         $fotoPath = null;
         if ($request->hasFile('foto')) {
-            $fotoPath = $request->file('foto')->store('dosen', 'public');
+            $fotoPath = MediaStorage::store($request->file('foto'), 'dosen');
+            if (!$fotoPath) {
+                return back()->withInput()->with('error', 'Gagal mengunggah foto dosen ke storage server. Pastikan Supabase Storage (AWS_*) aktif di environment production.');
+            }
         }
 
         Dosen::create([
@@ -875,10 +886,12 @@ class AdminDashboardController extends Controller
         ]);
 
         if ($request->hasFile('foto')) {
-            if ($dosen->foto_path && Storage::disk('public')->exists($dosen->foto_path)) {
-                Storage::disk('public')->delete($dosen->foto_path);
+            $newFotoPath = MediaStorage::store($request->file('foto'), 'dosen');
+            if (!$newFotoPath) {
+                return back()->withInput()->with('error', 'Gagal mengunggah foto dosen ke storage server. Pastikan Supabase Storage (AWS_*) aktif di environment production.');
             }
-            $dosen->foto_path = $request->file('foto')->store('dosen', 'public');
+            MediaStorage::delete($dosen->foto_path);
+            $dosen->foto_path = $newFotoPath;
         }
 
         $dosen->nama         = $validated['nama'];
@@ -895,9 +908,7 @@ class AdminDashboardController extends Controller
 
     public function destroyDosen(Dosen $dosen): RedirectResponse
     {
-        if ($dosen->foto_path && Storage::disk('public')->exists($dosen->foto_path)) {
-            Storage::disk('public')->delete($dosen->foto_path);
-        }
+        MediaStorage::delete($dosen->foto_path);
         $dosen->delete();
         return back()->with('success', 'Data dosen berhasil dihapus.');
     }
@@ -922,10 +933,12 @@ class AdminDashboardController extends Controller
         ]);
 
         if ($request->hasFile('foto')) {
-            if ($profil->foto_path && Storage::disk('public')->exists($profil->foto_path)) {
-                Storage::disk('public')->delete($profil->foto_path);
+            $newFotoPath = MediaStorage::store($request->file('foto'), 'profil');
+            if (!$newFotoPath) {
+                return back()->withInput()->with('error', 'Gagal mengunggah foto profil ke storage server. Pastikan Supabase Storage (AWS_*) aktif di environment production.');
             }
-            $profil->foto_path = $request->file('foto')->store('profil', 'public');
+            MediaStorage::delete($profil->foto_path);
+            $profil->foto_path = $newFotoPath;
         }
 
         $profil->nama      = $validated['nama'];
@@ -970,7 +983,10 @@ class AdminDashboardController extends Controller
 
         $fotoPath = null;
         if ($request->hasFile('foto')) {
-            $fotoPath = $request->file('foto')->store('berita', 'public');
+            $fotoPath = MediaStorage::store($request->file('foto'), 'berita');
+            if (!$fotoPath) {
+                return back()->withInput()->with('error', 'Gagal mengunggah foto berita ke storage server. Pastikan Supabase Storage (AWS_*) aktif di environment production.');
+            }
         }
 
         $slug = Str::slug($validated['judul']) . '-' . rand(100, 999);
@@ -1003,10 +1019,12 @@ class AdminDashboardController extends Controller
         ]);
 
         if ($request->hasFile('foto')) {
-            if ($berita->foto_path && Storage::disk('public')->exists($berita->foto_path)) {
-                Storage::disk('public')->delete($berita->foto_path);
+            $newFotoPath = MediaStorage::store($request->file('foto'), 'berita');
+            if (!$newFotoPath) {
+                return back()->withInput()->with('error', 'Gagal mengunggah foto berita ke storage server. Pastikan Supabase Storage (AWS_*) aktif di environment production.');
             }
-            $berita->foto_path = $request->file('foto')->store('berita', 'public');
+            MediaStorage::delete($berita->foto_path);
+            $berita->foto_path = $newFotoPath;
         }
 
         $berita->judul     = $validated['judul'];
@@ -1024,9 +1042,7 @@ class AdminDashboardController extends Controller
 
     public function destroyBerita(Berita $berita): RedirectResponse
     {
-        if ($berita->foto_path && Storage::disk('public')->exists($berita->foto_path)) {
-            Storage::disk('public')->delete($berita->foto_path);
-        }
+        MediaStorage::delete($berita->foto_path);
         $berita->delete();
         return back()->with('success', 'Berita berhasil dihapus.');
     }
@@ -1054,7 +1070,10 @@ class AdminDashboardController extends Controller
 
         $fotoPath = null;
         if ($request->hasFile('foto')) {
-            $fotoPath = $request->file('foto')->store('galeri', 'public');
+            $fotoPath = MediaStorage::store($request->file('foto'), 'galeri');
+            if (!$fotoPath) {
+                return back()->withInput()->with('error', 'Gagal mengunggah foto galeri ke storage server. Pastikan Supabase Storage (AWS_*) aktif di environment production.');
+            }
         }
 
         Galeri::create([
@@ -1080,10 +1099,12 @@ class AdminDashboardController extends Controller
         ]);
 
         if ($request->hasFile('foto')) {
-            if ($galeri->foto_path && Storage::disk('public')->exists($galeri->foto_path)) {
-                Storage::disk('public')->delete($galeri->foto_path);
+            $newFotoPath = MediaStorage::store($request->file('foto'), 'galeri');
+            if (!$newFotoPath) {
+                return back()->withInput()->with('error', 'Gagal mengunggah foto galeri ke storage server. Pastikan Supabase Storage (AWS_*) aktif di environment production.');
             }
-            $galeri->foto_path = $request->file('foto')->store('galeri', 'public');
+            MediaStorage::delete($galeri->foto_path);
+            $galeri->foto_path = $newFotoPath;
         }
 
         $galeri->judul     = $validated['judul'];
@@ -1097,9 +1118,7 @@ class AdminDashboardController extends Controller
 
     public function destroyGaleri(Galeri $galeri): RedirectResponse
     {
-        if ($galeri->foto_path && Storage::disk('public')->exists($galeri->foto_path)) {
-            Storage::disk('public')->delete($galeri->foto_path);
-        }
+        MediaStorage::delete($galeri->foto_path);
         $galeri->delete();
         return back()->with('success', 'Galeri berhasil dihapus.');
     }
@@ -1117,7 +1136,10 @@ class AdminDashboardController extends Controller
 
         $fotoPath = null;
         if ($request->hasFile('foto')) {
-            $fotoPath = $request->file('foto')->store('testimoni', 'public');
+            $fotoPath = MediaStorage::store($request->file('foto'), 'testimoni');
+            if (!$fotoPath) {
+                return back()->withInput()->with('error', 'Gagal mengunggah foto testimoni ke storage server. Pastikan Supabase Storage (AWS_*) aktif di environment production.');
+            }
         }
 
         Testimoni::create([
@@ -1145,10 +1167,12 @@ class AdminDashboardController extends Controller
         ]);
 
         if ($request->hasFile('foto')) {
-            if ($testimoni->foto_path && Storage::disk('public')->exists($testimoni->foto_path)) {
-                Storage::disk('public')->delete($testimoni->foto_path);
+            $newFotoPath = MediaStorage::store($request->file('foto'), 'testimoni');
+            if (!$newFotoPath) {
+                return back()->withInput()->with('error', 'Gagal mengunggah foto testimoni ke storage server. Pastikan Supabase Storage (AWS_*) aktif di environment production.');
             }
-            $testimoni->foto_path = $request->file('foto')->store('testimoni', 'public');
+            MediaStorage::delete($testimoni->foto_path);
+            $testimoni->foto_path = $newFotoPath;
         }
 
         $testimoni->nama     = $validated['nama'];
@@ -1163,9 +1187,7 @@ class AdminDashboardController extends Controller
 
     public function destroyTestimoni(Testimoni $testimoni): RedirectResponse
     {
-        if ($testimoni->foto_path && Storage::disk('public')->exists($testimoni->foto_path)) {
-            Storage::disk('public')->delete($testimoni->foto_path);
-        }
+        MediaStorage::delete($testimoni->foto_path);
         $testimoni->delete();
         return back()->with('success', 'Testimoni berhasil dihapus.');
     }
@@ -1201,7 +1223,10 @@ class AdminDashboardController extends Controller
 
         $fotoPath = null;
         if ($request->hasFile('foto')) {
-            $fotoPath = $request->file('foto')->store('layanan', 'public');
+            $fotoPath = MediaStorage::store($request->file('foto'), 'layanan');
+            if (!$fotoPath) {
+                return back()->withInput()->with('error', 'Gagal mengunggah foto layanan ke storage server. Pastikan Supabase Storage (AWS_*) aktif di environment production.');
+            }
         }
 
         Layanan::create([
@@ -1237,10 +1262,12 @@ class AdminDashboardController extends Controller
         }
 
         if ($request->hasFile('foto')) {
-            if ($layanan->foto_path && Storage::disk('public')->exists($layanan->foto_path)) {
-                Storage::disk('public')->delete($layanan->foto_path);
+            $newFotoPath = MediaStorage::store($request->file('foto'), 'layanan');
+            if (!$newFotoPath) {
+                return back()->withInput()->with('error', 'Gagal mengunggah foto layanan ke storage server. Pastikan Supabase Storage (AWS_*) aktif di environment production.');
             }
-            $layanan->foto_path = $request->file('foto')->store('layanan', 'public');
+            MediaStorage::delete($layanan->foto_path);
+            $layanan->foto_path = $newFotoPath;
         }
 
         $layanan->update([
@@ -1257,9 +1284,7 @@ class AdminDashboardController extends Controller
 
     public function destroyLayanan(Layanan $layanan): RedirectResponse
     {
-        if ($layanan->foto_path && Storage::disk('public')->exists($layanan->foto_path)) {
-            Storage::disk('public')->delete($layanan->foto_path);
-        }
+        MediaStorage::delete($layanan->foto_path);
         $layanan->delete();
         return back()->with('success', 'Layanan laboratorium berhasil dihapus.');
     }
