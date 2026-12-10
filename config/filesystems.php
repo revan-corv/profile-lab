@@ -57,8 +57,8 @@ return [
     'disks' => [
 
         'local' => $useS3Storage ? array_merge($s3Defaults, [
-            'bucket' => env('AWS_PRIVATE_BUCKET', env('AWS_BUCKET')),
-            'root' => env('AWS_PRIVATE_ROOT', ''),
+            'bucket' => env('SUPABASE_S3_PRIVATE_BUCKET') ?: env('AWS_PRIVATE_BUCKET') ?: $s3Bucket,
+            'root' => env('SUPABASE_S3_PRIVATE_ROOT') ?: env('AWS_PRIVATE_ROOT', ''),
             'visibility' => 'private',
         ]) : [
             'driver' => 'local',
@@ -69,7 +69,7 @@ return [
         ],
 
         'public' => $useS3Storage ? array_merge($s3Defaults, [
-            'root' => env('AWS_PUBLIC_ROOT', ''),
+            'root' => env('SUPABASE_S3_PUBLIC_ROOT') ?: env('AWS_PUBLIC_ROOT', ''),
             'visibility' => 'public',
         ]) : [
             'driver' => 'local',
