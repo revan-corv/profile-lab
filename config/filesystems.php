@@ -1,19 +1,26 @@
 <?php
 
+$s3Key = env('SUPABASE_S3_KEY') ?: env('AWS_ACCESS_KEY_ID');
+$s3Secret = env('SUPABASE_S3_SECRET') ?: env('AWS_SECRET_ACCESS_KEY');
+$s3Bucket = env('SUPABASE_S3_BUCKET') ?: env('AWS_BUCKET');
+$s3Region = env('SUPABASE_S3_REGION') ?: env('AWS_DEFAULT_REGION', 'ap-northeast-1');
+$s3Endpoint = env('SUPABASE_S3_ENDPOINT') ?: env('AWS_ENDPOINT');
+$s3Url = env('SUPABASE_S3_URL') ?: env('AWS_URL');
+
 $useS3Storage = (bool) (
-    env('AWS_ACCESS_KEY_ID')
-    && env('AWS_SECRET_ACCESS_KEY')
-    && env('AWS_BUCKET')
+    $s3Key
+    && $s3Secret
+    && $s3Bucket
 );
 
 $s3Defaults = [
     'driver' => 'supabase-s3',
-    'key' => env('AWS_ACCESS_KEY_ID'),
-    'secret' => env('AWS_SECRET_ACCESS_KEY'),
-    'region' => env('AWS_DEFAULT_REGION', 'ap-northeast-1'),
-    'bucket' => env('AWS_BUCKET'),
-    'url' => env('AWS_URL'),
-    'endpoint' => env('AWS_ENDPOINT'),
+    'key' => $s3Key,
+    'secret' => $s3Secret,
+    'region' => $s3Region,
+    'bucket' => $s3Bucket,
+    'url' => $s3Url,
+    'endpoint' => $s3Endpoint,
     'use_path_style_endpoint' => env('AWS_USE_PATH_STYLE_ENDPOINT', true),
     'throw' => false,
     'report' => false,

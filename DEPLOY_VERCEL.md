@@ -52,17 +52,19 @@ Agar fitur upload (gambar komunitas, avatar, surat izin lab, berita, modul prakt
 
 1. Buka **Supabase Dashboard → Storage → New bucket**, buat bucket (misalnya `uploads`) dan aktifkan **Public bucket**.
 2. Buka **Supabase Dashboard → Project Settings → Storage → S3 Access Keys → New access key**, lalu catat Access Key ID, Secret Access Key, Endpoint, dan Region.
-3. Tambahkan variabel berikut di **Vercel → Settings → Environment Variables**:
+3. Tambahkan variabel berikut di **Vercel → Settings → Environment Variables** (gunakan prefix `SUPABASE_S3_*` agar tidak bentrok dengan environment container Vercel):
 
 | Variabel | Nilai Contoh / Wajib | Keterangan |
 |---|---|---|
-| `AWS_ACCESS_KEY_ID` | `<s3-access-key-id>` | Dari Supabase Storage → S3 Access Keys |
-| `AWS_SECRET_ACCESS_KEY` | `<s3-secret-access-key>` | Dari Supabase Storage → S3 Access Keys |
-| `AWS_DEFAULT_REGION` | `ap-northeast-1` | Sesuaikan dengan Region project Supabase Anda |
-| `AWS_BUCKET` | `uploads` | Nama bucket yang dibuat di Supabase Storage |
-| `AWS_ENDPOINT` | `https://iyrbeawzelizzmlpcosu.storage.supabase.co/storage/v1/s3` | S3 Endpoint (`https://<project-ref>.storage.supabase.co/storage/v1/s3`) dari dashboard Supabase |
-| `AWS_URL` | `https://iyrbeawzelizzmlpcosu.supabase.co/storage/v1/object/public/uploads` | URL publik bucket (opsional; kosongkan jika bucket Private) |
+| `SUPABASE_S3_KEY` | `<s3-access-key-id>` | Dari Supabase Storage → S3 Access Keys (`iyrbeawzelizzmlpcosu`) |
+| `SUPABASE_S3_SECRET` | `<s3-secret-access-key>` | Dari Supabase Storage → S3 Access Keys (`iyrbeawzelizzmlpcosu`) |
+| `SUPABASE_S3_REGION` | `ap-northeast-1` | Sesuaikan dengan Region project Supabase Anda |
+| `SUPABASE_S3_BUCKET` | `uploads` | Nama bucket yang dibuat di Supabase Storage |
+| `SUPABASE_S3_ENDPOINT` | `https://iyrbeawzelizzmlpcosu.storage.supabase.co/storage/v1/s3` | S3 Endpoint dari dashboard Supabase |
+| `SUPABASE_S3_URL` | `https://iyrbeawzelizzmlpcosu.supabase.co/storage/v1/object/public/uploads` | URL publik bucket (opsional; kosongkan jika bucket Private) |
 | `AWS_USE_PATH_STYLE_ENDPOINT` | `true` | Wajib `true` untuk Supabase Storage S3 |
+
+> *(Fallback `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION`, `AWS_BUCKET`, `AWS_ENDPOINT`, `AWS_URL` tetap didukung jika tidak diisi `SUPABASE_S3_*`.)*
 
 ---
 
