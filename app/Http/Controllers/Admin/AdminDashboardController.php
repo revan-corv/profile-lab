@@ -356,7 +356,8 @@ class AdminDashboardController extends Controller
         // Simpan ke private/local storage agar terlindungi dari direct public link
         $filePath = MediaStorage::store($request->file('file_modul'), 'modul_praktikum', 'local');
         if (!$filePath) {
-            return back()->withInput()->with('error', 'Gagal mengunggah berkas PDF modul ke penyimpanan server. Pastikan konfigurasi storage aktif.');
+            $detail = MediaStorage::lastError() ? ' (' . MediaStorage::lastError() . ')' : '';
+            return back()->withInput()->with('error', 'Gagal mengunggah berkas PDF modul ke penyimpanan server. Pastikan konfigurasi storage aktif.' . $detail);
         }
 
         ModulPraktikum::create([
@@ -400,7 +401,8 @@ class AdminDashboardController extends Controller
         if ($request->hasFile('file_modul')) {
             $newFilePath = MediaStorage::store($request->file('file_modul'), 'modul_praktikum', 'local');
             if (!$newFilePath) {
-                return back()->withInput()->with('error', 'Gagal mengunggah berkas PDF modul ke penyimpanan server. Pastikan konfigurasi storage aktif.');
+                $detail = MediaStorage::lastError() ? ' (' . MediaStorage::lastError() . ')' : '';
+                return back()->withInput()->with('error', 'Gagal mengunggah berkas PDF modul ke penyimpanan server. Pastikan konfigurasi storage aktif.' . $detail);
             }
             if ($modul->file_path) {
                 MediaStorage::delete($modul->file_path, 'local');

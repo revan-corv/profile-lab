@@ -40,14 +40,14 @@ class AppServiceProvider extends ServiceProvider
 
         Storage::extend('supabase-s3', function ($app, array $config) {
             $adapter = new SupabaseS3Adapter(
-                key: (string) ($config['key'] ?? ''),
-                secret: (string) ($config['secret'] ?? ''),
-                region: (string) ($config['region'] ?? 'ap-northeast-1'),
-                bucket: (string) ($config['bucket'] ?? ''),
-                endpoint: (string) ($config['endpoint'] ?? ''),
-                publicUrl: $config['url'] ?? null,
-                root: (string) ($config['root'] ?? ''),
-                defaultVisibility: (string) ($config['visibility'] ?? 'public'),
+                key: trim((string) ($config['key'] ?? '')),
+                secret: trim((string) ($config['secret'] ?? '')),
+                region: trim((string) ($config['region'] ?? 'ap-northeast-1')),
+                bucket: trim((string) ($config['bucket'] ?? '')),
+                endpoint: trim((string) ($config['endpoint'] ?? '')),
+                publicUrl: !empty($config['url']) ? trim((string) $config['url']) : null,
+                root: trim((string) ($config['root'] ?? '')),
+                defaultVisibility: trim((string) ($config['visibility'] ?? 'public')),
             );
 
             return new FilesystemAdapter(
