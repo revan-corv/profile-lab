@@ -18,7 +18,11 @@
                 <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm">
                     <div class="flex items-center justify-between mb-2">
                         <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">{{ $st->key }}</span>
-                        <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                        @if($st->laboratorium)
+                            <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800">{{ $st->laboratorium->kode }}</span>
+                        @else
+                            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                        @endif
                     </div>
 
                     <form action="{{ route('admin.statistik.update', $st->id) }}" method="POST" class="space-y-3">
@@ -66,9 +70,16 @@
                                 </div>
                             @endif
                             <div>
-                                <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-blue-50 text-[#1E3A8A] dark:bg-blue-900/30 dark:text-blue-300">
-                                    {{ strtoupper(str_replace('_', ' ', $p->jabatan)) }}
-                                </span>
+                                <div class="flex items-center gap-1.5">
+                                    @if($p->laboratorium)
+                                        <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800">
+                                            {{ $p->laboratorium->kode }}
+                                        </span>
+                                    @endif
+                                    <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-blue-50 text-[#1E3A8A] dark:bg-blue-900/30 dark:text-blue-300">
+                                        {{ strtoupper(str_replace('_', ' ', $p->jabatan)) }}
+                                    </span>
+                                </div>
                                 <h4 class="font-bold text-slate-900 dark:text-white text-sm mt-0.5">{{ $p->nama }}</h4>
                                 @if($p->gelar)
                                     <p class="text-xs text-slate-400">{{ $p->gelar }}</p>

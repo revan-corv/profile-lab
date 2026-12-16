@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\MataKuliahPraktikum;
 use App\Models\ModulPraktikum;
 use App\Models\PengaturanHalaman;
+use App\Support\LabContext;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -21,19 +22,21 @@ class ModulPraktikumController extends Controller
      */
     public function index(Request $request): View
     {
+        $activeLab = LabContext::resolve($request);
+
         // 1. Ambil data banner hero modul dari database atau default
         $banner = PengaturanHalaman::where('page_key', 'modul_praktikum_hero')->first();
         if (!$banner) {
             $banner = (object) [
                 'hero_image_path' => 'https://images.unsplash.com/photo-1562774053-701939374585?auto=format&fit=crop&w=1920&q=80',
                 'hero_title'      => 'Modul Praktikum & Panduan Riset Terpadu',
-                'hero_subtitle'   => 'Eksplorasi silabus, materi ajar, dan petunjuk praktikum resmi Laboratorium Sistem Informasi UTM per mata kuliah.',
+                'hero_subtitle'   => 'Eksplorasi silabus, materi ajar, dan petunjuk praktikum resmi ' . ($activeLab?->nama ?? 'Laboratorium Sistem Informasi UTM') . ' per mata kuliah.',
                 'hero_badge_text' => '15+ Praktikum Aktif',
             ];
         }
 
         // 2. Ambil seluruh data mata kuliah praktikum beserta relasi ruang lab dan modul aktifnya
-        $mataKuliahQuery = MataKuliahPraktikum::with([
+        $mataKuliahQuery = MataKuliahPraktikum::forLab($activeLab)->with([
             'ruangLab',
             'modul' => function ($q) {
                 $q->where('is_published', true)->orderBy('urutan')->orderBy('id');
@@ -57,9 +60,10 @@ class ModulPraktikumController extends Controller
         $mataKuliahList = $mataKuliahQuery->orderBy('semester')->orderBy('nama')->get();
 
         // 3. Statistik modul & mata kuliah
-        $totalMataKuliah = MataKuliahPraktikum::count();
-        $totalModul      = ModulPraktikum::where('is_published', true)->count();
-        $availableSemesters = MataKuliahPraktikum::distinct()->orderBy('semester')->pluck('semester');
+        $totalMataKuliah = MataKuliahPraktikum::forLab($activeLab)->count();
+        $mkIds = MataKuliahPraktikum::forLab($activeLab)->pluck('id');
+        $totalModul      = ModulPraktikum::whereIn('mata_kuliah_id', $mkIds)->where('is_published', true)->count();
+        $availableSemesters = MataKuliahPraktikum::forLab($activeLab)->distinct()->orderBy('semester')->pluck('semester');
 
         return view('pages.modul-praktikum', compact(
             'banner',

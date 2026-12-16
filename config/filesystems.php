@@ -11,6 +11,7 @@ $useS3Storage = (bool) (
     $s3Key
     && $s3Secret
     && $s3Bucket
+    && $s3Endpoint
 );
 
 $s3Defaults = [

@@ -22,17 +22,17 @@
                 <!-- Kicker / Tag Pil Oranye Cerah -->
                 <span class="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-[#F28C28] bg-[#F28C28]/15 border border-[#F28C28]/40 px-3.5 py-1 rounded-full mb-2.5">
                     <span class="w-2 h-2 rounded-full bg-[#F28C28] shadow-xs"></span>
-                    Pusat Keunggulan Komputasi &amp; Riset Terapan
+                    {{ $activeLab?->tagline ?? 'Pusat Keunggulan Komputasi & Riset Terapan' }}
                 </span>
 
                 <!-- Main Title H1 -->
                 <h1 class="text-2xl sm:text-3xl md:text-4xl font-extrabold text-white tracking-tight leading-snug uppercase mb-3">
-                    Laboratorium <span class="text-[#F4E6C1]">Sistem</span> <span class="text-[#F28C28]">Informasi</span>
+                    {{ $activeLab?->nama ?? 'Laboratorium Sistem Informasi' }}
                 </h1>
 
                 <!-- Subtitle -->
                 <p class="text-[#F4E6C1]/90 text-xs sm:text-sm md:text-base leading-relaxed font-normal mb-5 max-w-xl">
-                    Fakultas Teknik, Universitas Trunojoyo Madura. Pusat kegiatan praktikum komputasi terpadu, riset teknologi informasi, dan pengembangan talenta digital berintegritas.
+                    {{ $activeLab?->deskripsi ?? 'Fakultas Teknik, Universitas Trunojoyo Madura. Pusat kegiatan praktikum komputasi terpadu, riset teknologi informasi, dan pengembangan talenta digital berintegritas.' }}
                 </p>
 
                 <!-- Call to Action Buttons -->
@@ -90,7 +90,7 @@
                     Profil &amp; Tata Kelola
                 </span>
                 <h2 class="text-2xl sm:text-3xl md:text-4xl font-extrabold text-[#172B4D] tracking-tight mt-2">
-                    Profil Laboratorium Sistem Informasi
+                    Profil {{ $activeLab?->nama ?? 'Laboratorium Sistem Informasi' }}
                 </h2>
                 <p class="text-[#2E3D1F] text-xs sm:text-sm md:text-base mt-2">
                     Mendukung Tridharma Perguruan Tinggi dengan standar fasilitas komputasi berkelas dan tata kelola berintegritas tinggi.

@@ -9,12 +9,12 @@
             
             <!-- Kicker / Tag -->
             <span class="inline-block text-xs font-bold uppercase tracking-[0.2em] text-[#F28C28] mb-3">
-                Layanan Laboratorium
+                Layanan {{ $activeLab?->singkatan ?? 'Laboratorium' }}
             </span>
 
             <!-- Main Title (Layanan untuk Belajar, Meneliti, dan Berkarya) -->
             <h1 class="text-2xl sm:text-3xl md:text-4xl font-extrabold text-white tracking-tight leading-snug uppercase max-w-4xl mx-auto">
-                Layanan untuk Belajar, Meneliti,<br class="hidden sm:inline" /> dan <span class="text-[#F4E6C1]">Berkarya</span>
+                Layanan {{ $activeLab?->nama ?? 'untuk Belajar, Meneliti, dan Berkarya' }}
             </h1>
 
             <!-- Subtitle -->

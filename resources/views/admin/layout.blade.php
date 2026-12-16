@@ -119,6 +119,12 @@
                 @if(auth()->user()?->role === 'superadmin')
                     <div class="pt-4 px-2.5 pb-2 text-[10px] font-bold uppercase tracking-[0.15em] text-amber-300">Khusus Superadmin</div>
 
+                    <a href="{{ route('admin.laboratorium') }}"
+                       class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-semibold transition {{ request()->routeIs('admin.laboratorium*') ? 'bg-[#F59E0B] text-slate-950 shadow-sm font-bold' : 'hover:bg-white/10 text-blue-100 hover:text-white' }}">
+                        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"/></svg>
+                        <span>Manajemen Laboratorium</span>
+                    </a>
+
                     <a href="{{ route('admin.events') }}"
                        class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-semibold transition {{ request()->routeIs('admin.events*') ? 'bg-[#F59E0B] text-slate-950 shadow-sm font-bold' : 'hover:bg-white/10 text-blue-100 hover:text-white' }}">
                         <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
@@ -202,11 +208,32 @@
         <!-- Main Content Area: Single Clean Scrollbar -->
         <main class="flex-1 flex flex-col min-w-0 h-full overflow-y-auto">
             <!-- Topbar Header -->
-            <header class="h-16 bg-white border-b border-slate-200/80 px-6 sm:px-8 flex items-center justify-between sticky top-0 z-10 shadow-2xs">
+            <header class="h-16 bg-white border-b border-slate-200/80 px-6 sm:px-8 flex items-center justify-between sticky top-0 z-10 shadow-2xs gap-4">
                 <div>
                     <h2 class="text-base sm:text-lg font-bold text-[#1E3A8A]">@yield('page_title', 'Dashboard')</h2>
                 </div>
                 <div class="flex items-center gap-3">
+                    @php
+                        $adminFilterLabs = \App\Support\LabContext::tableReady()
+                            ? \App\Models\Laboratorium::orderBy('urutan')->orderBy('id')->get()
+                            : collect();
+                        $selectedAdminLabId = session('admin_lab_id');
+                    @endphp
+                    @if($adminFilterLabs->isNotEmpty())
+                        <form action="{{ route('admin.setLabFilter') }}" method="POST" class="hidden sm:flex items-center gap-1.5">
+                            @csrf
+                            <label for="adminLabFilterSelect" class="text-[11px] font-semibold text-slate-500">Filter Lab:</label>
+                            <select id="adminLabFilterSelect" name="admin_lab_id" onchange="this.form.submit()"
+                                class="px-2.5 py-1 rounded-lg border border-slate-300 bg-slate-50 text-xs font-semibold text-[#1E3A8A] focus:outline-none focus:ring-2 focus:ring-[#1E3A8A]">
+                                <option value="all" {{ empty($selectedAdminLabId) ? 'selected' : '' }}>Semua Laboratorium</option>
+                                @foreach($adminFilterLabs as $fl)
+                                    <option value="{{ $fl->id }}" {{ (int)$selectedAdminLabId === $fl->id ? 'selected' : '' }}>
+                                        {{ $fl->kode }} — {{ $fl->singkatan }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </form>
+                    @endif
                     <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-[#EEF5FF] text-[#1E3A8A] border border-blue-200">
                         ● Role: {{ strtoupper(auth()->user()?->role ?? 'ADMIN') }}
                     </span>

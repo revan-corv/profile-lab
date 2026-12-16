@@ -40,7 +40,7 @@
                             Sasaran: {{ ucfirst($item->sasaran) }}
                         </span>
                         <span class="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-900/60 text-white backdrop-blur-sm">
-                            Urutan: {{ $item->urutan }}
+                            {{ $item->laboratorium ? $item->laboratorium->kode . ' • ' : '' }}Urutan: {{ $item->urutan }}
                         </span>
                     </div>
 
@@ -106,6 +106,8 @@
 
         <form action="{{ route('admin.layanan.store') }}" method="POST" enctype="multipart/form-data" class="p-6 space-y-4 overflow-y-auto">
             @csrf
+
+            @include('admin.partials.lab-select')
 
             <div>
                 <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Nama Layanan <span class="text-red-500">*</span></label>
@@ -179,6 +181,8 @@
             @csrf
             @method('PATCH')
 
+            @include('admin.partials.lab-select', ['id' => 'edit_layanan_lab_id'])
+
             <div>
                 <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Nama Layanan <span class="text-red-500">*</span></label>
                 <input type="text" id="edit_layanan_judul" name="judul" required
@@ -248,6 +252,8 @@ function bukaModalEditLayanan(item) {
     const form = document.getElementById('formEditLayanan');
     form.action = "{{ url('/admin/layanan') }}/" + item.id;
 
+    const labSel = document.getElementById('edit_layanan_lab_id');
+    if (labSel && item.laboratorium_id) labSel.value = item.laboratorium_id;
     document.getElementById('edit_layanan_judul').value = item.judul || '';
     document.getElementById('edit_layanan_sasaran').value = item.sasaran || 'mahasiswa';
     document.getElementById('edit_layanan_urutan').value = item.urutan || 0;

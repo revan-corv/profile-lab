@@ -24,10 +24,17 @@
         @forelse($fasilitas as $f)
             <div class="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs flex flex-col justify-between hover:shadow-md transition">
                 <div>
-                    <div class="flex items-center justify-between mb-2">
-                        <span class="text-xs font-semibold px-2.5 py-0.5 rounded-md bg-[#EEF5FF] text-[#1E3A8A] border border-blue-200">
-                            {{ $f->kategori }}
-                        </span>
+                    <div class="flex items-center justify-between mb-2 gap-1.5">
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            @if($f->laboratorium)
+                                <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 border border-amber-200">
+                                    {{ $f->laboratorium->kode }}
+                                </span>
+                            @endif
+                            <span class="text-xs font-semibold px-2.5 py-0.5 rounded-md bg-[#EEF5FF] text-[#1E3A8A] border border-blue-200">
+                                {{ $f->kategori }}
+                            </span>
+                        </div>
                         <span class="text-xs font-bold px-2 py-0.5 rounded-md
                             {{ $f->status_ketersediaan === 'Tersedia' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800' }}">
                             {{ $f->status_ketersediaan }}
@@ -122,6 +129,8 @@
 
         <form action="{{ route('admin.fasilitas.store') }}" method="POST" enctype="multipart/form-data" class="p-6 space-y-4">
             @csrf
+
+            @include('admin.partials.lab-select')
 
             <div>
                 <label class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">Nama Fasilitas / Sarana <span class="text-rose-500">*</span></label>
@@ -220,6 +229,8 @@
         <form id="formEditFasilitas" action="" method="POST" enctype="multipart/form-data" class="p-6 space-y-4">
             @csrf
             @method('PATCH')
+
+            @include('admin.partials.lab-select', ['id' => 'editFasilitasLabId'])
 
             <div>
                 <label class="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">Nama Fasilitas / Sarana <span class="text-rose-500">*</span></label>
@@ -355,6 +366,8 @@ function togglePinjamFasilitas(id) {
 
 function bukaModalEditFasilitas(item) {
     document.getElementById('formEditFasilitas').action = `/admin/fasilitas/${item.id}`;
+    const labSel = document.getElementById('editFasilitasLabId');
+    if (labSel && item.laboratorium_id) labSel.value = item.laboratorium_id;
     document.getElementById('editFasilitasJudul').value = item.judul || '';
     document.getElementById('editFasilitasKategori').value = item.kategori || 'Hardware';
     document.getElementById('editFasilitasStatus').value = item.status_ketersediaan || 'Tersedia';

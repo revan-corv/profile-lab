@@ -10,8 +10,33 @@
     @endif
 
     @php
-        $daftarRuangLab = \App\Models\RuangLab::where('is_active', true)->orderBy('kode')->get();
+        $daftarRuangLab = \App\Models\RuangLab::forLab($activeLab ?? null)->where('is_active', true)->orderBy('kode')->get();
     @endphp
+
+    <!-- MODAL: KHUSUS PENGUNJUNG BELUM LOGIN (GUEST) SAAT KLIK PINJAM -->
+    <div id="guestLockModal" class="fixed inset-0 z-50 bg-[#172B4D]/75 backdrop-blur-sm items-center justify-center p-4" style="display:none;">
+        <div class="bg-[#FFFDF7] rounded-2xl max-w-md w-full shadow-2xl overflow-hidden border border-[#7BA68D]/40 p-6 text-center space-y-4">
+            <div class="w-12 h-12 rounded-2xl bg-[#F4E6C1] text-[#F28C28] flex items-center justify-center mx-auto border border-[#7BA68D]/40">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                </svg>
+            </div>
+            <div class="space-y-1.5">
+                <h3 class="text-lg font-extrabold text-[#172B4D]">Akses Peminjaman Terbatas</h3>
+                <p class="text-xs sm:text-sm text-[#2E3D1F]/80 leading-relaxed" id="guestLockDesc">
+                    Pengunjung belum login hanya dapat melihat informasi laboratorium dan berinteraksi di forum Komunitas. Silakan masuk menggunakan akun Mahasiswa UTM untuk mengajukan peminjaman.
+                </p>
+            </div>
+            <div class="flex items-center gap-2.5 pt-2">
+                <button type="button" onclick="closeGuestLockModal()" class="flex-1 py-2.5 px-4 rounded-xl border border-[#7BA68D]/50 text-[#2E3D1F] font-semibold text-xs hover:bg-[#F4E6C1]/50 transition cursor-pointer">
+                    Tutup
+                </button>
+                <a href="{{ route('login') }}" class="flex-1 py-2.5 px-4 rounded-xl bg-[#172B4D] hover:bg-[#0F1E38] text-white font-bold text-xs shadow-sm transition">
+                    Masuk Sekarang
+                </a>
+            </div>
+        </div>
+    </div>
 
     <!-- MODAL: FORM PEMINJAMAN ALAT & RUANG LAB (ANTI-BENTROK JADWAL KELAS) -->
     <div id="pinjamModal" class="fixed inset-0 z-50 bg-[#172B4D]/75 backdrop-blur-sm items-center justify-center p-4" style="display:none;">
@@ -162,12 +187,32 @@
             }
         }
 
+        const isAuthenticatedUser = {{ auth()->check() ? 'true' : 'false' }};
+
+        function openGuestLockModal(itemName) {
+            const modal = document.getElementById('guestLockModal');
+            const desc = document.getElementById('guestLockDesc');
+            if (desc && itemName) {
+                desc.textContent = `Pengunjung belum login tidak dapat mengajukan peminjaman "${itemName}". Silakan masuk dengan akun Mahasiswa UTM terlebih dahulu.`;
+            }
+            if (modal) modal.style.display = 'flex';
+        }
+
+        function closeGuestLockModal() {
+            const modal = document.getElementById('guestLockModal');
+            if (modal) modal.style.display = 'none';
+        }
+
         // Modal Peminjaman Alat & Ruang
         function openPeminjamanModalWithItem(itemName) {
             handlePinjam(itemName, 'Tersedia');
         }
 
         function handlePinjam(toolName, status) {
+            if (!isAuthenticatedUser) {
+                openGuestLockModal(toolName);
+                return;
+            }
             if (status === 'Sedang Dipinjam') {
                 alert(`Perangkat/Ruangan "${toolName}" saat ini sedang dipinjam. Anda dapat mengajukan permohonan reservasi tanggal berikutnya.`);
             }
@@ -323,6 +368,7 @@
         document.addEventListener('keydown', function(event) {
             if (event.key === 'Escape') {
                 closePinjamModal();
+                closeGuestLockModal();
             }
         });
     </script>

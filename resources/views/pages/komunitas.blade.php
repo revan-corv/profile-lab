@@ -221,7 +221,7 @@
                                                 @if(!empty($thread['author']['username']))
                                                     <span class="text-[#2E3D1F]/60 font-medium">{{ '@' . $thread['author']['username'] }}</span>
                                                 @endif
-                                                <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-[#F4E6C1]/80 text-[#172B4D] border border-[#7BA68D]/40">
+                                                <span class="px-2 py-0.5 rounded-md text-[10px] font-bold border {{ ($thread['author']['role'] ?? '') === 'Pengunjung' ? 'bg-[#7BA68D]/20 text-[#2E3D1F] border-[#7BA68D]/50' : 'bg-[#F4E6C1]/80 text-[#172B4D] border-[#7BA68D]/40' }}">
                                                     {{ $thread['author']['role'] }}
                                                 </span>
                                             </div>
@@ -344,9 +344,25 @@
                                 <!-- Form Tambah Komentar Utama -->
                                 <form onsubmit="submitCommentForm(event, {{ $thread['id'] }}, null)" class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
                                     @csrf
-                                    <div class="flex items-center gap-2.5 flex-1">
-                                        <div class="w-8 h-8 rounded-full bg-[#172B4D] text-[#F4E6C1] text-xs font-bold flex items-center justify-center shrink-0">
-                                            {{ strtoupper(substr(auth()->user()->name, 0, 1)) }}
+                                    <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 flex-1">
+                                        <div class="flex items-center gap-2.5">
+                                            <div class="w-8 h-8 rounded-full {{ auth()->check() ? 'bg-[#172B4D] text-[#F4E6C1]' : 'bg-[#7BA68D] text-white' }} text-xs font-bold flex items-center justify-center shrink-0">
+                                                @auth
+                                                    {{ strtoupper(substr(auth()->user()->name, 0, 1)) }}
+                                                @else
+                                                    P
+                                                @endauth
+                                            </div>
+                                            @guest
+                                                <input
+                                                    type="text"
+                                                    name="guest_nama"
+                                                    required
+                                                    maxlength="100"
+                                                    placeholder="Nama Anda *"
+                                                    class="guest-name-sync w-full sm:w-40 px-3 py-2 rounded-xl border border-[#7BA68D]/50 bg-white text-xs sm:text-sm text-[#2E3D1F] placeholder-[#2E3D1F]/45 focus:outline-hidden focus:ring-2 focus:ring-[#172B4D]/25 focus:border-[#172B4D]"
+                                                >
+                                            @endguest
                                         </div>
                                         <input
                                             type="text"
@@ -578,6 +594,23 @@
                 <form id="new-thread-form" method="POST" action="{{ route('komunitas.store') }}" enctype="multipart/form-data" class="space-y-4">
                     @csrf
 
+                    @guest
+                        <div>
+                            <label for="thread-guest-name-input" class="block text-xs font-bold text-[#172B4D] uppercase tracking-wider mb-1.5">
+                                Nama Pengunjung <span class="text-rose-600">*</span>
+                            </label>
+                            <input
+                                type="text"
+                                id="thread-guest-name-input"
+                                name="guest_nama"
+                                required
+                                maxlength="100"
+                                placeholder="Masukkan nama Anda (akan diberi badge Pengunjung)"
+                                class="guest-name-sync w-full px-4 py-2.5 text-sm rounded-xl border border-[#7BA68D]/50 bg-white text-[#2E3D1F] placeholder-[#2E3D1F]/40 focus:outline-hidden focus:ring-2 focus:ring-[#172B4D]/25 focus:border-[#172B4D] transition"
+                            >
+                        </div>
+                    @endguest
+
                     <!-- Judul Diskusi -->
                     <div>
                         <div class="flex items-center justify-between mb-1.5">
@@ -732,11 +765,34 @@
     let activeTag = null;
     let modalTriggerBtn = null;
     let toastTimeout = null;
+    const isGuestVisitor = {{ auth()->guest() ? 'true' : 'false' }};
     const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || '{{ csrf_token() }}';
+
+    function syncGuestNameInputs(val) {
+        if (!val) return;
+        localStorage.setItem('komunitas_guest_nama', val);
+        document.querySelectorAll('.guest-name-sync').forEach(el => {
+            if (el !== document.activeElement && !el.value) {
+                el.value = val;
+            }
+        });
+    }
 
     document.addEventListener('DOMContentLoaded', function () {
         initCharacterCounter();
         initScrollCraft();
+
+        if (isGuestVisitor) {
+            const savedGuestName = localStorage.getItem('komunitas_guest_nama') || '';
+            if (savedGuestName) {
+                document.querySelectorAll('.guest-name-sync').forEach(el => { el.value = savedGuestName; });
+            }
+            document.addEventListener('input', function (e) {
+                if (e.target && e.target.classList && e.target.classList.contains('guest-name-sync')) {
+                    syncGuestNameInputs(e.target.value);
+                }
+            });
+        }
 
         const threadForm = document.getElementById('new-thread-form');
         if (threadForm) {
@@ -818,9 +874,20 @@
         event.preventDefault();
         const form = event.target;
         const input = form.querySelector('input[name="body"]');
+        const guestInput = form.querySelector('input[name="guest_nama"]');
         const submitBtn = form.querySelector('button[type="submit"]');
         const bodyVal = (input?.value || '').trim();
+        const guestNama = (guestInput?.value || localStorage.getItem('komunitas_guest_nama') || '').trim();
         if (!bodyVal) return;
+
+        if (isGuestVisitor && guestNama.length < 2) {
+            showToast('Silakan isi nama Anda terlebih dahulu sebelum mengirim komentar.');
+            if (guestInput) guestInput.focus();
+            return;
+        }
+        if (isGuestVisitor && guestNama) {
+            syncGuestNameInputs(guestNama);
+        }
 
         if (submitBtn) submitBtn.disabled = true;
 
@@ -833,6 +900,7 @@
                     'Accept': 'application/json',
                 },
                 body: JSON.stringify({
+                    guest_nama: isGuestVisitor ? guestNama : null,
                     body: bodyVal,
                     parent_id: parentId || null,
                 }),
@@ -887,6 +955,12 @@
     function buildCommentHtml(c, threadId, isReply) {
         const indent = isReply ? 'ml-4 sm:ml-6 pl-3 sm:pl-4 border-l-2 border-[#7BA68D]/40' : '';
         const usernameBadge = c.author_username ? `<span class="text-[#2E3D1F]/60 font-medium">@${escapeHTML(c.author_username)}</span>` : '';
+        const roleBadgeClass = c.author_role === 'Pengunjung'
+            ? 'bg-[#7BA68D]/20 text-[#2E3D1F] border-[#7BA68D]/50'
+            : 'bg-[#F4E6C1] text-[#172B4D] border-[#7BA68D]/35';
+        const guestReplyInput = isGuestVisitor
+            ? `<input type="text" name="guest_nama" required maxlength="100" value="${escapeHTML(localStorage.getItem('komunitas_guest_nama') || '')}" placeholder="Nama Anda *" class="guest-name-sync w-32 px-2.5 py-1.5 rounded-lg border border-[#7BA68D]/50 bg-white text-xs text-[#2E3D1F]">`
+            : '';
         return `
             <div class="comment-item ${indent}" id="comment-node-${c.id}" data-comment-id="${c.id}">
                 <div class="bg-[#FAF6EB] rounded-xl p-3 border border-[#7BA68D]/30">
@@ -897,7 +971,7 @@
                             <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
                                 <span class="font-bold text-[#172B4D]">${escapeHTML(c.author_nama)}</span>
                                 ${usernameBadge}
-                                <span class="px-1.5 py-0.2 rounded bg-[#F4E6C1] text-[#172B4D] border border-[#7BA68D]/35 text-[9px] font-bold">
+                                <span class="px-1.5 py-0.2 rounded border ${roleBadgeClass} text-[9px] font-bold">
                                     ${escapeHTML(c.author_role)}
                                 </span>
                                 <span class="text-[#7BA68D]">•</span>
@@ -911,7 +985,8 @@
                                     <span>Balas</span>
                                 </button>
                             </div>
-                            <form id="reply-form-${c.id}" onsubmit="submitCommentForm(event, ${threadId}, ${c.id})" class="hidden mt-2.5 flex items-center gap-2">
+                            <form id="reply-form-${c.id}" onsubmit="submitCommentForm(event, ${threadId}, ${c.id})" class="hidden mt-2.5 flex flex-wrap sm:flex-nowrap items-center gap-2">
+                                ${guestReplyInput}
                                 <input type="text" name="body" required placeholder="Balas komentar ${escapeHTML(c.author_nama)}..."
                                        class="flex-1 px-3 py-1.5 rounded-lg border border-[#7BA68D]/50 bg-white text-xs text-[#2E3D1F] placeholder-[#2E3D1F]/40 focus:outline-hidden focus:ring-2 focus:ring-[#172B4D]/25 focus:border-[#172B4D]">
                                 <button type="submit" class="px-3 py-1.5 rounded-lg bg-[#F28C28] hover:bg-[#dc7a19] text-white text-[11px] font-bold transition shrink-0">Kirim</button>
@@ -1102,6 +1177,11 @@
 
         const form = document.getElementById('new-thread-form');
         if (form) form.reset();
+        if (isGuestVisitor) {
+            const guestNameField = document.getElementById('thread-guest-name-input');
+            const saved = localStorage.getItem('komunitas_guest_nama') || '';
+            if (guestNameField && saved) guestNameField.value = saved;
+        }
         clearThreadImage();
 
         const counterEl = document.getElementById('thread-title-counter');

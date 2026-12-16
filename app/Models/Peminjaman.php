@@ -2,12 +2,16 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToLaboratorium;
 use Illuminate\Database\Eloquent\Model;
 
 class Peminjaman extends Model
 {
+    use BelongsToLaboratorium;
+
     protected $table = 'peminjaman';
     protected $fillable = [
+        'laboratorium_id',
         'user_id',
         'fasilitas_id',
         'ruang_lab_id',

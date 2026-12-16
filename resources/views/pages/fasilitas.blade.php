@@ -9,12 +9,12 @@
             
             <!-- Kicker / Tag -->
             <span class="inline-block text-xs font-bold uppercase tracking-[0.2em] text-[#F28C28] mb-3">
-                Fasilitas Laboratorium
+                Fasilitas {{ $activeLab?->singkatan ?? 'Laboratorium' }}
             </span>
 
             <!-- Main Title -->
             <h1 class="text-2xl sm:text-3xl md:text-4xl font-extrabold text-white tracking-tight leading-snug uppercase max-w-4xl mx-auto">
-                Fasilitas untuk Belajar, Meneliti,<br class="hidden sm:inline" /> dan <span class="text-[#F4E6C1]">Berkarya</span>
+                Fasilitas {{ $activeLab?->nama ?? 'untuk Belajar, Meneliti, dan Berkarya' }}
             </h1>
 
             <!-- Subtitle -->
@@ -176,17 +176,28 @@
                             @endif
                         </div>
 
-                        <!-- Action Button Pinjam (tergantung kontrol ON/OFF Superadmin) -->
+                        <!-- Action Button Pinjam (tergantung kontrol ON/OFF Superadmin & status login) -->
                         <div class="mt-6 pt-4 border-t border-[#7BA68D]/25">
                             @if($f->bisa_dipinjam ?? true)
-                                <button 
-                                    type="button" 
-                                    onclick="openPeminjamanModalWithItem('{{ $f->judul }}')"
-                                    class="w-full py-2.5 px-4 rounded-xl font-bold text-xs bg-[#172B4D] hover:bg-[#0F1E38] text-white transition-all shadow-sm hover:shadow flex items-center justify-center gap-2"
-                                >
-                                    <span>Ajukan Peminjaman</span>
-                                    <svg class="w-4 h-4 text-[#F28C28]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
-                                </button>
+                                @auth
+                                    <button 
+                                        type="button" 
+                                        onclick="openPeminjamanModalWithItem('{{ $f->judul }}')"
+                                        class="w-full py-2.5 px-4 rounded-xl font-bold text-xs bg-[#172B4D] hover:bg-[#0F1E38] text-white transition-all shadow-sm hover:shadow flex items-center justify-center gap-2"
+                                    >
+                                        <span>Ajukan Peminjaman</span>
+                                        <svg class="w-4 h-4 text-[#F28C28]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
+                                    </button>
+                                @else
+                                    <button 
+                                        type="button" 
+                                        onclick="openGuestLockModal('{{ $f->judul }}')"
+                                        class="w-full py-2.5 px-4 rounded-xl font-bold text-xs bg-[#F4E6C1]/80 hover:bg-[#F4E6C1] text-[#172B4D] border border-[#7BA68D]/45 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                                    >
+                                        <svg class="w-4 h-4 text-[#F28C28]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+                                        <span>Masuk untuk Meminjam</span>
+                                    </button>
+                                @endauth
                             @else
                                 <button
                                     type="button"
@@ -1138,6 +1149,12 @@
 
     // ---- Lab Booking Modal ----
     function openLabBookingModal(tanggal, jamMulai, jamSelesai, sesiLabel) {
+        if (typeof isAuthenticatedUser !== 'undefined' && !isAuthenticatedUser) {
+            if (typeof openGuestLockModal === 'function') {
+                openGuestLockModal(`Ruang ${calState.activeLabKode || 'Laboratorium'}`);
+            }
+            return;
+        }
         document.getElementById('bookRuangLabId').value = calState.activeLabId;
         document.getElementById('bookTanggal').value = tanggal;
         document.getElementById('bookJamMulai').value = jamMulai;

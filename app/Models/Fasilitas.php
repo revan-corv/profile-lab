@@ -2,12 +2,16 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToLaboratorium;
 use Illuminate\Database\Eloquent\Model;
 
 class Fasilitas extends Model
 {
+    use BelongsToLaboratorium;
+
     protected $table = 'fasilitas';
     protected $fillable = [
+        'laboratorium_id',
         'judul',
         'slug',
         'deskripsi_singkat',

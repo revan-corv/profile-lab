@@ -41,7 +41,7 @@
                                 {{ $g->kategori }}
                             </span>
                             <span class="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-900/60 text-white backdrop-blur-sm">
-                                Urutan: {{ $g->urutan }}
+                                {{ $g->laboratorium ? $g->laboratorium->kode . ' • ' : '' }}Urutan: {{ $g->urutan }}
                             </span>
                         </div>
 
@@ -149,6 +149,7 @@
         </div>
         <form action="{{ route('admin.galeri.store') }}" method="POST" enctype="multipart/form-data" class="p-6 space-y-4">
             @csrf
+            @include('admin.partials.lab-select')
             <div>
                 <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Judul Kegiatan <span class="text-red-500">*</span></label>
                 <input type="text" name="judul" required placeholder="Contoh: Praktikum Jaringan Komputer di Lab B"
@@ -202,6 +203,7 @@
         <form id="formEditGaleri" action="" method="POST" enctype="multipart/form-data" class="p-6 space-y-4">
             @csrf
             @method('PATCH')
+            @include('admin.partials.lab-select', ['id' => 'edit_galeri_lab_id'])
             <div>
                 <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Judul Kegiatan <span class="text-red-500">*</span></label>
                 <input type="text" id="edit_galeri_judul" name="judul" required
@@ -258,6 +260,7 @@
         </div>
         <form action="{{ route('admin.testimoni.store') }}" method="POST" enctype="multipart/form-data" class="p-6 space-y-4">
             @csrf
+            @include('admin.partials.lab-select')
             <div>
                 <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Nama Mahasiswa / Asisten <span class="text-red-500">*</span></label>
                 <input type="text" name="nama" required placeholder="Contoh: Rizky Maulana"
@@ -315,6 +318,7 @@
         <form id="formEditTestimoni" action="" method="POST" enctype="multipart/form-data" class="p-6 space-y-4">
             @csrf
             @method('PATCH')
+            @include('admin.partials.lab-select', ['id' => 'edit_testimoni_lab_id'])
             <div>
                 <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Nama Mahasiswa / Asisten <span class="text-red-500">*</span></label>
                 <input type="text" id="edit_testimoni_nama" name="nama" required
@@ -366,6 +370,8 @@
 function bukaModalEditGaleri(galeri) {
     const form = document.getElementById('formEditGaleri');
     form.action = "{{ url('/admin/galeri') }}/" + galeri.id;
+    const labSel = document.getElementById('edit_galeri_lab_id');
+    if (labSel && galeri.laboratorium_id) labSel.value = galeri.laboratorium_id;
     document.getElementById('edit_galeri_judul').value = galeri.judul || '';
     document.getElementById('edit_galeri_kategori').value = galeri.kategori || 'Praktikum';
     document.getElementById('edit_galeri_urutan').value = galeri.urutan || 0;
@@ -388,6 +394,8 @@ function bukaModalEditGaleri(galeri) {
 function bukaModalEditTestimoni(testimoni) {
     const form = document.getElementById('formEditTestimoni');
     form.action = "{{ url('/admin/testimoni') }}/" + testimoni.id;
+    const labSel = document.getElementById('edit_testimoni_lab_id');
+    if (labSel && testimoni.laboratorium_id) labSel.value = testimoni.laboratorium_id;
     document.getElementById('edit_testimoni_nama').value = testimoni.nama || '';
     document.getElementById('edit_testimoni_role').value = testimoni.role || '';
     document.getElementById('edit_testimoni_angkatan').value = testimoni.angkatan || '';

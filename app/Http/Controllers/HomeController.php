@@ -20,6 +20,7 @@ use App\Models\Berita;
 use App\Models\Galeri;
 use App\Models\Testimoni;
 use App\Models\Faq;
+use App\Support\LabContext;
 use App\Support\MediaStorage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -29,20 +30,44 @@ use Illuminate\View\View;
 class HomeController extends Controller
 {
     /**
-     * Menampilkan halaman utama (Landing Page).
+     * Mengganti laboratorium aktif dan menyimpannya di session.
      */
-    public function index(): View
+    public function switchLab(Request $request, string $slug): RedirectResponse
     {
-        $fasilitas  = Fasilitas::where('is_active', true)->orderBy('urutan')->get();
-        $layanan    = Layanan::where('is_active', true)->orderBy('urutan')->get();
-        $praktikum  = MataKuliahPraktikum::with('ruangLab')->get();
+        LabContext::switchTo($slug, $request);
+
+        $previous = url()->previous();
+        if ($previous) {
+            $parsed = parse_url($previous);
+            $path = $parsed['path'] ?? '/';
+            $query = [];
+            if (!empty($parsed['query'])) {
+                parse_str($parsed['query'], $query);
+                unset($query['lab']);
+            }
+            $target = $path . (!empty($query) ? '?' . http_build_query($query) : '');
+            return redirect($target);
+        }
+
+        return redirect()->route('home');
+    }
+
+    /**
+     * Menampilkan halaman utama (Landing Page) sesuai laboratorium aktif.
+     */
+    public function index(Request $request): View
+    {
+        $activeLab  = LabContext::resolve($request);
+        $fasilitas  = Fasilitas::forLab($activeLab)->where('is_active', true)->orderBy('urutan')->get();
+        $layanan    = Layanan::forLab($activeLab)->where('is_active', true)->orderBy('urutan')->get();
+        $praktikum  = MataKuliahPraktikum::forLab($activeLab)->with('ruangLab')->get();
         $dosen      = Dosen::where('is_active', true)->get();
-        $stats      = StatistikUmum::where('is_active', true)->orderBy('urutan')->get();
-        $profils    = ProfilLaboratorium::where('is_active', true)->orderBy('urutan')->get();
-        $beritaList = Berita::where('is_active', true)->latest('published_at')->take(3)->get();
-        $galeriList = Galeri::where('is_active', true)->orderBy('urutan')->get();
-        $testimoni  = Testimoni::where('is_active', true)->orderBy('urutan')->get();
-        $faqList    = Faq::where('is_active', true)->orderBy('urutan')->get();
+        $stats      = StatistikUmum::forLab($activeLab)->where('is_active', true)->orderBy('urutan')->get();
+        $profils    = ProfilLaboratorium::forLab($activeLab)->where('is_active', true)->orderBy('urutan')->get();
+        $beritaList = Berita::forLab($activeLab)->where('is_active', true)->latest('published_at')->take(3)->get();
+        $galeriList = Galeri::forLab($activeLab)->where('is_active', true)->orderBy('urutan')->get();
+        $testimoni  = Testimoni::forLab($activeLab)->where('is_active', true)->orderBy('urutan')->get();
+        $faqList    = Faq::forLab($activeLab)->where('is_active', true)->orderBy('urutan')->get();
 
         return view('pages.home', compact(
             'fasilitas', 'layanan', 'praktikum', 'dosen', 'stats', 'profils',
@@ -75,33 +100,36 @@ class HomeController extends Controller
     }
 
     /**
-     * Menampilkan halaman daftar fasilitas.
+     * Menampilkan halaman daftar fasilitas sesuai laboratorium aktif.
      */
-    public function fasilitas(): View
+    public function fasilitas(Request $request): View
     {
-        $fasilitas = Fasilitas::where('is_active', true)->orderBy('urutan')->get();
-        $ruangLabs = RuangLab::where('is_active', true)->orderBy('kode')->get();
+        $activeLab = LabContext::resolve($request);
+        $fasilitas = Fasilitas::forLab($activeLab)->where('is_active', true)->orderBy('urutan')->get();
+        $ruangLabs = RuangLab::forLab($activeLab)->where('is_active', true)->orderBy('kode')->get();
         return view('pages.fasilitas', compact('fasilitas', 'ruangLabs'));
     }
 
     /**
-     * Menampilkan halaman layanan laboratorium.
+     * Menampilkan halaman layanan laboratorium sesuai laboratorium aktif.
      */
-    public function layanan(): View
+    public function layanan(Request $request): View
     {
-        $layanan   = Layanan::where('is_active', true)->orderBy('urutan')->get();
-        $fasilitas = Fasilitas::where('is_active', true)->orderBy('urutan')->get();
+        $activeLab = LabContext::resolve($request);
+        $layanan   = Layanan::forLab($activeLab)->where('is_active', true)->orderBy('urutan')->get();
+        $fasilitas = Fasilitas::forLab($activeLab)->where('is_active', true)->orderBy('urutan')->get();
 
         return view('pages.layanan', compact('layanan', 'fasilitas'));
     }
 
     /**
-     * Menampilkan halaman aktivitas / agenda akademik laboratorium.
+     * Menampilkan halaman aktivitas / agenda akademik laboratorium sesuai laboratorium aktif.
      * Mengonversi Eloquent collection ke array yang kompatibel dengan view.
      */
-    public function aktifitas(): View
+    public function aktifitas(Request $request): View
     {
-        $dbEvents = Event::with('materials')->where('is_active', true)->orderBy('tanggal')->get();
+        $activeLab = LabContext::resolve($request);
+        $dbEvents = Event::forLab($activeLab)->with('materials')->where('is_active', true)->orderBy('tanggal')->get();
 
         if ($dbEvents->isNotEmpty()) {
             $events = $dbEvents->map(function ($e) {
@@ -198,7 +226,7 @@ class HomeController extends Controller
     /**
      * Menampilkan forum komunitas laboratorium (urut diskusi terbaru + komentar bersarang + top kontributor dinamis).
      */
-    public function komunitas(): View
+    public function komunitas(Request $request): View
     {
         $dbThreads = Thread::with([
                 'user',
@@ -212,7 +240,7 @@ class HomeController extends Controller
 
         $likedThreadIds = Auth::check()
             ? ThreadVote::where('user_id', Auth::id())->where('tipe', 'up')->pluck('thread_id')->toArray()
-            : [];
+            : ThreadVote::whereNull('user_id')->where('voter_ip', $request->ip())->where('tipe', 'up')->pluck('thread_id')->toArray();
 
         $threads = $dbThreads->map(function ($t) use ($likedThreadIds) {
             $authorName = $t->user?->name ?? $t->author_nama ?? 'Mahasiswa SI';
@@ -331,6 +359,7 @@ class HomeController extends Controller
     public function storeThread(Request $request): RedirectResponse
     {
         $validated = $request->validate([
+            'guest_nama'    => Auth::check() ? 'nullable|string|max:100' : 'required|string|min:2|max:100',
             'judul'         => 'nullable|string|max:255',
             'title'         => 'nullable|string|max:255',
             'kategori'      => 'nullable|string|max:50',
@@ -340,6 +369,8 @@ class HomeController extends Controller
             'code_language' => 'nullable|string|max:30',
             'code_content'  => 'nullable|string',
             'tags'          => 'nullable|string',
+        ], [
+            'guest_nama.required' => 'Nama pengunjung wajib diisi sebelum membuat diskusi.',
         ]);
 
         $judul    = $validated['judul']    ?? $validated['title']    ?? 'Tanpa Judul';
@@ -361,11 +392,15 @@ class HomeController extends Controller
 
         $user = Auth::user();
         $slug = \Illuminate\Support\Str::slug($judul) . '-' . rand(100, 999);
+        $authorNama = $user ? $user->name : trim((string) ($validated['guest_nama'] ?? 'Pengunjung'));
+        $authorRole = $user
+            ? ($user->role === 'superadmin' ? 'Superadmin' : ($user->role === 'admin' ? 'Laboran' : 'Mahasiswa'))
+            : 'Pengunjung';
 
         $thread = Thread::create([
             'user_id'            => $user?->id,
-            'author_nama'        => $user?->name ?? 'Mahasiswa SI',
-            'author_role'        => $user ? ($user->role === 'superadmin' ? 'Superadmin' : ($user->role === 'admin' ? 'Laboran' : 'Mahasiswa')) : 'Mahasiswa',
+            'author_nama'        => $authorNama,
+            'author_role'        => $authorRole,
             'author_avatar_path' => $user?->avatar,
             'judul'              => $judul,
             'slug'               => $slug,
@@ -460,8 +495,11 @@ class HomeController extends Controller
     public function storeComment(Request $request, Thread $thread)
     {
         $validated = $request->validate([
-            'body'      => 'required|string|max:2000',
-            'parent_id' => 'nullable|integer|exists:thread_comments,id',
+            'guest_nama' => Auth::check() ? 'nullable|string|max:100' : 'required|string|min:2|max:100',
+            'body'       => 'required|string|max:2000',
+            'parent_id'  => 'nullable|integer|exists:thread_comments,id',
+        ], [
+            'guest_nama.required' => 'Nama pengunjung wajib diisi sebelum mengirim komentar.',
         ]);
 
         $parentId = $validated['parent_id'] ?? null;
@@ -478,12 +516,17 @@ class HomeController extends Controller
         }
 
         $user = Auth::user();
+        $authorNama = $user ? $user->name : trim((string) ($validated['guest_nama'] ?? 'Pengunjung'));
+        $authorRole = $user
+            ? ($user->role === 'superadmin' ? 'Superadmin' : ($user->role === 'admin' ? 'Laboran' : 'Mahasiswa'))
+            : 'Pengunjung';
+
         $comment = \App\Models\ThreadComment::create([
             'thread_id'   => $thread->id,
             'user_id'     => $user?->id,
             'parent_id'   => $parentId,
-            'author_nama' => $user?->name ?? 'Mahasiswa SI',
-            'author_role' => $user ? ($user->role === 'superadmin' ? 'Superadmin' : ($user->role === 'admin' ? 'Laboran' : 'Mahasiswa')) : 'Mahasiswa',
+            'author_nama' => $authorNama,
+            'author_role' => $authorRole,
             'body'        => $validated['body'],
         ]);
 
@@ -905,7 +948,11 @@ class HomeController extends Controller
         $jamMulai   = substr($currentSesi['start'], 0, 5);
         $jamSelesai = substr($currentSesi['end'], 0, 5);
 
+        $activeLab = LabContext::resolve($request);
+        $ruangLabLabId = $ruangId ? RuangLab::where('id', $ruangId)->value('laboratorium_id') : null;
+
         Peminjaman::create([
+            'laboratorium_id' => $ruangLabLabId ?? $activeLab?->id,
             'user_id'         => Auth::id(),
             'ruang_lab_id'    => $ruangId,
             'nama_alat_ruang' => $validated['nama_alat_ruang'],

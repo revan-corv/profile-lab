@@ -2,13 +2,17 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToLaboratorium;
 use Illuminate\Database\Eloquent\Model;
 
 class Galeri extends Model
 {
+    use BelongsToLaboratorium;
+
     protected $table = 'galeri';
 
     protected $fillable = [
+        'laboratorium_id',
         'judul',
         'deskripsi',
         'kategori',

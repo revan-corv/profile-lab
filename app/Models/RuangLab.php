@@ -2,12 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToLaboratorium;
 use Illuminate\Database\Eloquent\Model;
 
 class RuangLab extends Model
 {
+    use BelongsToLaboratorium;
+
     protected $table = 'ruang_lab';
-    protected $fillable = ['kode', 'nama_ruang', 'kapasitas_pc', 'lokasi', 'deskripsi', 'is_active'];
+    protected $fillable = ['laboratorium_id', 'kode', 'nama_ruang', 'kapasitas_pc', 'lokasi', 'deskripsi', 'is_active'];
     protected $casts = ['is_active' => 'boolean'];
 
     public function mataKuliah()

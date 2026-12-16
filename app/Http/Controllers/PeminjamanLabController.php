@@ -14,6 +14,7 @@ use App\Models\LabBlackoutDate;
 use App\Models\MataKuliahPraktikum;
 use App\Models\JadwalRutinLab;
 use App\Models\Peminjaman;
+use App\Support\LabContext;
 use App\Support\MediaStorage;
 
 class PeminjamanLabController extends Controller
@@ -108,9 +109,10 @@ class PeminjamanLabController extends Controller
     /**
      * Mengambil daftar ruang lab yang aktif beserta spesifikasi.
      */
-    public function getRooms(): JsonResponse
+    public function getRooms(Request $request): JsonResponse
     {
-        $rooms = RuangLab::where('is_active', true)->orderBy('kode')->get();
+        $activeLab = LabContext::resolve($request);
+        $rooms = RuangLab::forLab($activeLab)->where('is_active', true)->orderBy('kode')->get();
 
         return response()->json([
             'status' => 'success',
@@ -128,7 +130,8 @@ class PeminjamanLabController extends Controller
         $tahun      = (int) $request->query('tahun', now()->year);
 
         if (!$ruangLabId) {
-            $firstRoom = RuangLab::where('is_active', true)->orderBy('kode')->first();
+            $activeLab = LabContext::resolve($request);
+            $firstRoom = RuangLab::forLab($activeLab)->where('is_active', true)->orderBy('kode')->first();
             $ruangLabId = $firstRoom?->id;
         }
 

@@ -14,7 +14,7 @@
                     @if(!empty($comment['author_username']))
                         <span class="text-[#2E3D1F]/60 font-medium">{{ '@' . $comment['author_username'] }}</span>
                     @endif
-                    <span class="px-1.5 py-0.2 rounded bg-[#F4E6C1] text-[#172B4D] border border-[#7BA68D]/35 text-[9px] font-bold">
+                    <span class="px-1.5 py-0.2 rounded border {{ ($comment['author_role'] ?? '') === 'Pengunjung' ? 'bg-[#7BA68D]/20 text-[#2E3D1F] border-[#7BA68D]/50' : 'bg-[#F4E6C1] text-[#172B4D] border-[#7BA68D]/35' }} text-[9px] font-bold">
                         {{ $comment['author_role'] }}
                     </span>
                     <span class="text-[#7BA68D]">•</span>
@@ -34,9 +34,17 @@
                 <!-- Form Balasan Inline -->
                 <form id="reply-form-{{ $comment['id'] }}"
                       onsubmit="submitCommentForm(event, {{ $threadId }}, {{ $comment['id'] }})"
-                      class="hidden mt-2.5 flex items-center gap-2">
+                      class="hidden mt-2.5 flex flex-wrap sm:flex-nowrap items-center gap-2">
                     @csrf
                     <input type="hidden" name="parent_id" value="{{ $comment['id'] }}">
+                    @guest
+                        <input type="text"
+                               name="guest_nama"
+                               required
+                               maxlength="100"
+                               placeholder="Nama Anda *"
+                               class="guest-name-sync w-full sm:w-32 px-2.5 py-1.5 rounded-lg border border-[#7BA68D]/50 bg-white text-xs text-[#2E3D1F] placeholder-[#2E3D1F]/45 focus:outline-hidden focus:ring-2 focus:ring-[#172B4D]/25 focus:border-[#172B4D]">
+                    @endguest
                     <input type="text"
                            name="body"
                            required

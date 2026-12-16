@@ -10,7 +10,10 @@
         <h3 class="text-base font-bold text-slate-900 dark:text-white mb-4">Buat Agenda / Pelatihan Baru</h3>
         <form action="{{ route('admin.events.store') }}" method="POST" enctype="multipart/form-data" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
             @csrf
-            <div class="sm:col-span-2">
+            <div>
+                @include('admin.partials.lab-select')
+            </div>
+            <div>
                 <label class="block text-xs font-semibold uppercase text-slate-500 mb-1">Judul Agenda</label>
                 <input type="text" name="judul" required placeholder="Contoh: Workshop Cloud Architecture" class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white">
             </div>
@@ -85,6 +88,11 @@
                                         @endif
                                     </div>
                                     <div>
+                                        @if($e->laboratorium)
+                                            <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 mr-1">
+                                                {{ $e->laboratorium->kode }}
+                                            </span>
+                                        @endif
                                         <span class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300">
                                             {{ $e->kategori }}
                                         </span>
@@ -156,6 +164,8 @@
         <form id="formEditEvent" action="" method="POST" enctype="multipart/form-data" class="p-6 space-y-4">
             @csrf
             @method('PATCH')
+
+            @include('admin.partials.lab-select', ['id' => 'edit_event_lab_id'])
 
             <div>
                 <label class="block text-xs font-semibold uppercase text-slate-500 mb-1">Judul Agenda</label>
@@ -340,6 +350,8 @@ function bukaModalArsipEvent(eventId, judul, materials) {
 function bukaModalEditEvent(event) {
     const form = document.getElementById('formEditEvent');
     form.action = "{{ url('/admin/events') }}/" + event.id;
+    const labSel = document.getElementById('edit_event_lab_id');
+    if (labSel && event.laboratorium_id) labSel.value = event.laboratorium_id;
     document.getElementById('edit_event_judul').value = event.judul || '';
     document.getElementById('edit_event_kategori').value = event.kategori || 'Workshop';
     

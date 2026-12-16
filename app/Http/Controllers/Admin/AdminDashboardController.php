@@ -24,6 +24,7 @@ use App\Models\Galeri;
 use App\Models\Testimoni;
 use App\Models\Layanan;
 use App\Models\PengaturanHalaman;
+use App\Models\Laboratorium;
 use App\Support\MediaStorage;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -34,6 +35,42 @@ use Illuminate\Http\RedirectResponse;
 
 class AdminDashboardController extends Controller
 {
+    private function resolveAdminLabId(?Request $request = null): ?int
+    {
+        $val = ($request ?? request())->session()->get('admin_lab_id');
+        if (empty($val) || $val === 'all') {
+            return null;
+        }
+        return (int) $val;
+    }
+
+    private function resolveTargetLabId(Request $request, ?int $fallbackId = null): ?int
+    {
+        if ($request->filled('laboratorium_id')) {
+            return (int) $request->input('laboratorium_id');
+        }
+        if ($fallbackId) {
+            return $fallbackId;
+        }
+        return $this->resolveAdminLabId($request)
+            ?? Laboratorium::where('is_default', true)->value('id')
+            ?? Laboratorium::orderBy('urutan')->value('id');
+    }
+
+    public function setLabFilter(Request $request): RedirectResponse
+    {
+        $labId = $request->input('admin_lab_id', 'all');
+        if ($labId === 'all' || empty($labId)) {
+            $request->session()->forget('admin_lab_id');
+        } else {
+            $exists = Laboratorium::where('id', (int) $labId)->exists();
+            if ($exists) {
+                $request->session()->put('admin_lab_id', (int) $labId);
+            }
+        }
+        return back();
+    }
+
     /**
      * Tampilan utama dashboard overview.
      */
@@ -62,8 +99,12 @@ class AdminDashboardController extends Controller
      */
     public function peminjaman(Request $request): View
     {
-        $query = Peminjaman::with('user', 'fasilitas')->latest();
+        $adminLabId = $this->resolveAdminLabId($request);
+        $query = Peminjaman::with('user', 'fasilitas', 'laboratorium')->latest();
 
+        if ($adminLabId) {
+            $query->where('laboratorium_id', $adminLabId);
+        }
         if ($request->filled('status')) {
             $query->where('status', $request->status);
         }
@@ -89,8 +130,12 @@ class AdminDashboardController extends Controller
      */
     public function peminjamanLab(Request $request): View
     {
+        $adminLabId = $this->resolveAdminLabId($request);
         $query = PeminjamanLaboratorium::with('ruangLab')->latest();
 
+        if ($adminLabId) {
+            $query->whereHas('ruangLab', fn ($q) => $q->where('laboratorium_id', $adminLabId));
+        }
         if ($request->filled('status')) {
             $query->where('status', $request->status);
         }
@@ -99,7 +144,11 @@ class AdminDashboardController extends Controller
         }
 
         $bookings    = $query->paginate(15)->withQueryString();
-        $ruangLabs   = RuangLab::where('is_active', true)->orderBy('kode')->get();
+        $ruangLabsQuery = RuangLab::where('is_active', true)->orderBy('kode');
+        if ($adminLabId) {
+            $ruangLabsQuery->where('laboratorium_id', $adminLabId);
+        }
+        $ruangLabs   = $ruangLabsQuery->get();
         $blackouts   = LabBlackoutDate::with('ruangLab')->where('is_active', true)->orderBy('tanggal_mulai', 'desc')->get();
         $stats       = [
             'total'    => PeminjamanLaboratorium::count(),
@@ -427,15 +476,22 @@ class AdminDashboardController extends Controller
     /**
      * MODUL FASILITAS (Laboran & Superadmin).
      */
-    public function fasilitas(): View
+    public function fasilitas(Request $request): View
     {
-        $fasilitas = Fasilitas::orderBy('urutan')->get();
-        return view('admin.fasilitas.index', compact('fasilitas'));
+        $adminLabId = $this->resolveAdminLabId($request);
+        $query = Fasilitas::with('laboratorium')->orderBy('urutan');
+        if ($adminLabId) {
+            $query->where('laboratorium_id', $adminLabId);
+        }
+        $fasilitas = $query->get();
+        $labs = Laboratorium::orderBy('urutan')->orderBy('id')->get();
+        return view('admin.fasilitas.index', compact('fasilitas', 'labs', 'adminLabId'));
     }
 
     public function storeFasilitas(Request $request): RedirectResponse
     {
         $validated = $request->validate([
+            'laboratorium_id'     => 'nullable|exists:laboratoriums,id',
             'judul'               => 'required|string|max:255',
             'kategori'            => 'required|string|max:100',
             'status_ketersediaan' => 'required|in:Tersedia,Dalam Perawatan,Dipinjam',
@@ -465,6 +521,7 @@ class AdminDashboardController extends Controller
             : true;
 
         Fasilitas::create([
+            'laboratorium_id'     => $this->resolveTargetLabId($request),
             'judul'               => $validated['judul'],
             'slug'                => $slug,
             'kategori'            => $validated['kategori'],
@@ -484,6 +541,7 @@ class AdminDashboardController extends Controller
     public function updateFasilitas(Request $request, Fasilitas $fasilitas): RedirectResponse
     {
         $validated = $request->validate([
+            'laboratorium_id'     => 'nullable|exists:laboratoriums,id',
             'judul'               => 'required|string|max:255',
             'kategori'            => 'required|string|max:100',
             'status_ketersediaan' => 'required|in:Tersedia,Dalam Perawatan,Dipinjam',
@@ -513,6 +571,7 @@ class AdminDashboardController extends Controller
             : $fasilitas->bisa_dipinjam;
 
         $fasilitas->update([
+            'laboratorium_id'     => $this->resolveTargetLabId($request, $fasilitas->laboratorium_id),
             'judul'               => $validated['judul'],
             'kategori'            => $validated['kategori'],
             'status_ketersediaan' => $validated['status_ketersediaan'],
@@ -632,24 +691,31 @@ class AdminDashboardController extends Controller
     /**
      * MODUL EVENTS & REGISTRASI (Superadmin).
      */
-    public function events(): View
+    public function events(Request $request): View
     {
-        $events = Event::with('materials')->withCount('materials')->latest()->paginate(15);
-        return view('admin.events.index', compact('events'));
+        $adminLabId = $this->resolveAdminLabId($request);
+        $query = Event::with('materials', 'laboratorium')->withCount('materials')->latest();
+        if ($adminLabId) {
+            $query->where('laboratorium_id', $adminLabId);
+        }
+        $events = $query->paginate(15);
+        $labs = Laboratorium::orderBy('urutan')->orderBy('id')->get();
+        return view('admin.events.index', compact('events', 'labs', 'adminLabId'));
     }
 
     public function storeEvent(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'judul'         => 'required|string|max:255',
-            'kategori'      => 'required|in:Workshop,Praktikum,Sharing Session',
-            'tanggal'       => 'required|date',
-            'lokasi'        => 'required|string|max:150',
-            'mentor_nama'   => 'nullable|string|max:100',
-            'thumbnail'     => 'nullable|image|mimes:jpeg,png,jpg,webp|max:5120',
-            'archive_file'  => 'nullable|file|mimes:pdf,ppt,pptx,doc,docx,zip,jpg,jpeg,png,webp|max:15360',
-            'archive_title' => 'nullable|string|max:150',
-            'archive_link'  => 'nullable|url|max:500',
+            'laboratorium_id' => 'nullable|exists:laboratoriums,id',
+            'judul'           => 'required|string|max:255',
+            'kategori'        => 'required|in:Workshop,Praktikum,Sharing Session',
+            'tanggal'         => 'required|date',
+            'lokasi'          => 'required|string|max:150',
+            'mentor_nama'     => 'nullable|string|max:100',
+            'thumbnail'       => 'nullable|image|mimes:jpeg,png,jpg,webp|max:5120',
+            'archive_file'    => 'nullable|file|mimes:pdf,ppt,pptx,doc,docx,zip,jpg,jpeg,png,webp|max:15360',
+            'archive_title'   => 'nullable|string|max:150',
+            'archive_link'    => 'nullable|url|max:500',
         ]);
 
         $slug = \Illuminate\Support\Str::slug($validated['judul']) . '-' . rand(100, 999);
@@ -673,6 +739,7 @@ class AdminDashboardController extends Controller
         }
 
         $event = Event::create([
+            'laboratorium_id'   => $this->resolveTargetLabId($request),
             'judul'             => $validated['judul'],
             'slug'              => $slug,
             'kategori'          => $validated['kategori'],
@@ -768,13 +835,14 @@ class AdminDashboardController extends Controller
     public function updateEvent(Request $request, Event $event): RedirectResponse
     {
         $validated = $request->validate([
-            'judul'       => 'required|string|max:255',
-            'kategori'    => 'required|in:Workshop,Praktikum,Sharing Session',
-            'tanggal'     => 'required|date',
-            'lokasi'      => 'required|string|max:150',
-            'mentor_nama' => 'nullable|string|max:100',
-            'status'      => 'required|in:Akan Datang,Berlangsung,Selesai',
-            'thumbnail'   => 'nullable|image|mimes:jpeg,png,jpg,webp|max:5120',
+            'laboratorium_id' => 'nullable|exists:laboratoriums,id',
+            'judul'           => 'required|string|max:255',
+            'kategori'        => 'required|in:Workshop,Praktikum,Sharing Session',
+            'tanggal'         => 'required|date',
+            'lokasi'          => 'required|string|max:150',
+            'mentor_nama'     => 'nullable|string|max:100',
+            'status'          => 'required|in:Akan Datang,Berlangsung,Selesai',
+            'thumbnail'       => 'nullable|image|mimes:jpeg,png,jpg,webp|max:5120',
         ]);
 
         if ($request->hasFile('thumbnail')) {
@@ -787,12 +855,13 @@ class AdminDashboardController extends Controller
         }
 
         $event->update([
-            'judul'       => $validated['judul'],
-            'kategori'    => $validated['kategori'],
-            'tanggal'     => $validated['tanggal'],
-            'lokasi'      => $validated['lokasi'],
-            'mentor_nama' => $validated['mentor_nama'] ?? null,
-            'status'      => $validated['status'],
+            'laboratorium_id' => $this->resolveTargetLabId($request, $event->laboratorium_id),
+            'judul'           => $validated['judul'],
+            'kategori'        => $validated['kategori'],
+            'tanggal'         => $validated['tanggal'],
+            'lokasi'          => $validated['lokasi'],
+            'mentor_nama'     => $validated['mentor_nama'] ?? null,
+            'status'          => $validated['status'],
         ]);
 
         return back()->with('success', 'Data agenda event berhasil diperbarui.');
@@ -918,10 +987,17 @@ class AdminDashboardController extends Controller
     /**
      * MODUL PROFIL & STATISTIK LABORATORIUM (Superadmin Only).
      */
-    public function profil(): View
+    public function profil(Request $request): View
     {
-        $profils = ProfilLaboratorium::orderBy('urutan')->get();
-        $stats   = StatistikUmum::orderBy('urutan')->get();
+        $adminLabId = $this->resolveAdminLabId($request);
+        $profilsQuery = ProfilLaboratorium::with('laboratorium')->orderBy('laboratorium_id')->orderBy('urutan');
+        $statsQuery   = StatistikUmum::with('laboratorium')->orderBy('laboratorium_id')->orderBy('urutan');
+        if ($adminLabId) {
+            $profilsQuery->where('laboratorium_id', $adminLabId);
+            $statsQuery->where('laboratorium_id', $adminLabId);
+        }
+        $profils = $profilsQuery->get();
+        $stats   = $statsQuery->get();
         return view('admin.profil.index', compact('profils', 'stats'));
     }
 
@@ -966,21 +1042,28 @@ class AdminDashboardController extends Controller
     // MODUL BERITA & PENGUMUMAN (Superadmin Only)
     // =========================================================================
 
-    public function berita(): View
+    public function berita(Request $request): View
     {
-        $beritaList = Berita::latest()->paginate(15);
-        return view('admin.berita.index', compact('beritaList'));
+        $adminLabId = $this->resolveAdminLabId($request);
+        $query = Berita::with('laboratorium')->latest();
+        if ($adminLabId) {
+            $query->where('laboratorium_id', $adminLabId);
+        }
+        $beritaList = $query->paginate(15);
+        $labs = Laboratorium::orderBy('urutan')->orderBy('id')->get();
+        return view('admin.berita.index', compact('beritaList', 'labs', 'adminLabId'));
     }
 
     public function storeBerita(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'judul'       => 'required|string|max:255',
-            'kategori'    => 'required|in:Berita,Pengumuman,Agenda',
-            'ringkasan'   => 'nullable|string|max:500',
-            'isi'         => 'required|string',
-            'penulis'     => 'nullable|string|max:100',
-            'foto'        => 'nullable|image|mimes:jpeg,png,jpg,webp|max:5120',
+            'laboratorium_id' => 'nullable|exists:laboratoriums,id',
+            'judul'           => 'required|string|max:255',
+            'kategori'        => 'required|in:Berita,Pengumuman,Agenda',
+            'ringkasan'       => 'nullable|string|max:500',
+            'isi'             => 'required|string',
+            'penulis'         => 'nullable|string|max:100',
+            'foto'            => 'nullable|image|mimes:jpeg,png,jpg,webp|max:5120',
         ]);
 
         $fotoPath = null;
@@ -994,15 +1077,16 @@ class AdminDashboardController extends Controller
         $slug = Str::slug($validated['judul']) . '-' . rand(100, 999);
 
         Berita::create([
-            'judul'        => $validated['judul'],
-            'slug'         => $slug,
-            'kategori'     => $validated['kategori'],
-            'ringkasan'    => $validated['ringkasan'] ?? null,
-            'isi'          => $validated['isi'],
-            'penulis'      => $validated['penulis'] ?? 'Admin Lab SI',
-            'foto_path'    => $fotoPath,
-            'published_at' => now(),
-            'is_active'    => true,
+            'laboratorium_id' => $this->resolveTargetLabId($request),
+            'judul'           => $validated['judul'],
+            'slug'            => $slug,
+            'kategori'        => $validated['kategori'],
+            'ringkasan'       => $validated['ringkasan'] ?? null,
+            'isi'             => $validated['isi'],
+            'penulis'         => $validated['penulis'] ?? 'Admin Lab SI',
+            'foto_path'       => $fotoPath,
+            'published_at'    => now(),
+            'is_active'       => true,
         ]);
 
         return back()->with('success', 'Berita/pengumuman berhasil ditambahkan.');
@@ -1011,13 +1095,14 @@ class AdminDashboardController extends Controller
     public function updateBerita(Request $request, Berita $berita): RedirectResponse
     {
         $validated = $request->validate([
-            'judul'     => 'required|string|max:255',
-            'kategori'  => 'required|in:Berita,Pengumuman,Agenda',
-            'ringkasan' => 'nullable|string|max:500',
-            'isi'       => 'required|string',
-            'penulis'   => 'nullable|string|max:100',
-            'is_active' => 'nullable|boolean',
-            'foto'      => 'nullable|image|mimes:jpeg,png,jpg,webp|max:5120',
+            'laboratorium_id' => 'nullable|exists:laboratoriums,id',
+            'judul'           => 'required|string|max:255',
+            'kategori'        => 'required|in:Berita,Pengumuman,Agenda',
+            'ringkasan'       => 'nullable|string|max:500',
+            'isi'             => 'required|string',
+            'penulis'         => 'nullable|string|max:100',
+            'is_active'       => 'nullable|boolean',
+            'foto'            => 'nullable|image|mimes:jpeg,png,jpg,webp|max:5120',
         ]);
 
         if ($request->hasFile('foto')) {
@@ -1029,6 +1114,7 @@ class AdminDashboardController extends Controller
             $berita->foto_path = $newFotoPath;
         }
 
+        $berita->laboratorium_id = $this->resolveTargetLabId($request, $berita->laboratorium_id);
         $berita->judul     = $validated['judul'];
         $berita->kategori  = $validated['kategori'];
         $berita->ringkasan = $validated['ringkasan'] ?? null;
@@ -1053,21 +1139,30 @@ class AdminDashboardController extends Controller
     // MODUL GALERI & TESTIMONI (Superadmin Only)
     // =========================================================================
 
-    public function galeriTestimoni(): View
+    public function galeriTestimoni(Request $request): View
     {
-        $galeriList = Galeri::orderBy('urutan')->get();
-        $testimoniList = Testimoni::orderBy('urutan')->get();
-        return view('admin.galeri.index', compact('galeriList', 'testimoniList'));
+        $adminLabId = $this->resolveAdminLabId($request);
+        $galeriQuery = Galeri::with('laboratorium')->orderBy('urutan');
+        $testimoniQuery = Testimoni::with('laboratorium')->orderBy('urutan');
+        if ($adminLabId) {
+            $galeriQuery->where('laboratorium_id', $adminLabId);
+            $testimoniQuery->where('laboratorium_id', $adminLabId);
+        }
+        $galeriList = $galeriQuery->get();
+        $testimoniList = $testimoniQuery->get();
+        $labs = Laboratorium::orderBy('urutan')->orderBy('id')->get();
+        return view('admin.galeri.index', compact('galeriList', 'testimoniList', 'labs', 'adminLabId'));
     }
 
     public function storeGaleri(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'judul'    => 'required|string|max:255',
-            'deskripsi'=> 'nullable|string|max:500',
-            'kategori' => 'required|in:Praktikum,Workshop,Riset',
-            'urutan'   => 'nullable|integer',
-            'foto'     => 'nullable|image|mimes:jpeg,png,jpg,webp|max:5120',
+            'laboratorium_id' => 'nullable|exists:laboratoriums,id',
+            'judul'           => 'required|string|max:255',
+            'deskripsi'       => 'nullable|string|max:500',
+            'kategori'        => 'required|in:Praktikum,Workshop,Riset',
+            'urutan'          => 'nullable|integer',
+            'foto'            => 'nullable|image|mimes:jpeg,png,jpg,webp|max:5120',
         ]);
 
         $fotoPath = null;
@@ -1079,12 +1174,13 @@ class AdminDashboardController extends Controller
         }
 
         Galeri::create([
-            'judul'     => $validated['judul'],
-            'deskripsi' => $validated['deskripsi'] ?? null,
-            'kategori'  => $validated['kategori'],
-            'urutan'    => $validated['urutan'] ?? 0,
-            'foto_path' => $fotoPath,
-            'is_active' => true,
+            'laboratorium_id' => $this->resolveTargetLabId($request),
+            'judul'           => $validated['judul'],
+            'deskripsi'       => $validated['deskripsi'] ?? null,
+            'kategori'        => $validated['kategori'],
+            'urutan'          => $validated['urutan'] ?? 0,
+            'foto_path'       => $fotoPath,
+            'is_active'       => true,
         ]);
 
         return back()->with('success', 'Galeri berhasil ditambahkan.');
@@ -1093,11 +1189,12 @@ class AdminDashboardController extends Controller
     public function updateGaleri(Request $request, Galeri $galeri): RedirectResponse
     {
         $validated = $request->validate([
-            'judul'     => 'required|string|max:255',
-            'deskripsi' => 'nullable|string|max:500',
-            'kategori'  => 'required|in:Praktikum,Workshop,Riset',
-            'urutan'    => 'nullable|integer',
-            'foto'      => 'nullable|image|mimes:jpeg,png,jpg,webp|max:5120',
+            'laboratorium_id' => 'nullable|exists:laboratoriums,id',
+            'judul'           => 'required|string|max:255',
+            'deskripsi'       => 'nullable|string|max:500',
+            'kategori'        => 'required|in:Praktikum,Workshop,Riset',
+            'urutan'          => 'nullable|integer',
+            'foto'            => 'nullable|image|mimes:jpeg,png,jpg,webp|max:5120',
         ]);
 
         if ($request->hasFile('foto')) {
@@ -1109,6 +1206,7 @@ class AdminDashboardController extends Controller
             $galeri->foto_path = $newFotoPath;
         }
 
+        $galeri->laboratorium_id = $this->resolveTargetLabId($request, $galeri->laboratorium_id);
         $galeri->judul     = $validated['judul'];
         $galeri->deskripsi = $validated['deskripsi'] ?? null;
         $galeri->kategori  = $validated['kategori'];
@@ -1128,12 +1226,13 @@ class AdminDashboardController extends Controller
     public function storeTestimoni(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'nama'    => 'required|string|max:100',
-            'role'    => 'required|string|max:100',
-            'angkatan'=> 'nullable|string|max:50',
-            'kutipan' => 'required|string|max:600',
-            'urutan'  => 'nullable|integer',
-            'foto'    => 'nullable|image|mimes:jpeg,png,jpg,webp|max:5120',
+            'laboratorium_id' => 'nullable|exists:laboratoriums,id',
+            'nama'            => 'required|string|max:100',
+            'role'            => 'required|string|max:100',
+            'angkatan'        => 'nullable|string|max:50',
+            'kutipan'         => 'required|string|max:600',
+            'urutan'          => 'nullable|integer',
+            'foto'            => 'nullable|image|mimes:jpeg,png,jpg,webp|max:5120',
         ]);
 
         $fotoPath = null;
@@ -1145,13 +1244,14 @@ class AdminDashboardController extends Controller
         }
 
         Testimoni::create([
-            'nama'      => $validated['nama'],
-            'role'      => $validated['role'],
-            'angkatan'  => $validated['angkatan'] ?? null,
-            'kutipan'   => $validated['kutipan'],
-            'urutan'    => $validated['urutan'] ?? 0,
-            'foto_path' => $fotoPath,
-            'is_active' => true,
+            'laboratorium_id' => $this->resolveTargetLabId($request),
+            'nama'            => $validated['nama'],
+            'role'            => $validated['role'],
+            'angkatan'        => $validated['angkatan'] ?? null,
+            'kutipan'         => $validated['kutipan'],
+            'urutan'          => $validated['urutan'] ?? 0,
+            'foto_path'       => $fotoPath,
+            'is_active'       => true,
         ]);
 
         return back()->with('success', 'Testimoni berhasil ditambahkan.');
@@ -1160,12 +1260,13 @@ class AdminDashboardController extends Controller
     public function updateTestimoni(Request $request, Testimoni $testimoni): RedirectResponse
     {
         $validated = $request->validate([
-            'nama'    => 'required|string|max:100',
-            'role'    => 'required|string|max:100',
-            'angkatan'=> 'nullable|string|max:50',
-            'kutipan' => 'required|string|max:600',
-            'urutan'  => 'nullable|integer',
-            'foto'    => 'nullable|image|mimes:jpeg,png,jpg,webp|max:5120',
+            'laboratorium_id' => 'nullable|exists:laboratoriums,id',
+            'nama'            => 'required|string|max:100',
+            'role'            => 'required|string|max:100',
+            'angkatan'        => 'nullable|string|max:50',
+            'kutipan'         => 'required|string|max:600',
+            'urutan'          => 'nullable|integer',
+            'foto'            => 'nullable|image|mimes:jpeg,png,jpg,webp|max:5120',
         ]);
 
         if ($request->hasFile('foto')) {
@@ -1177,6 +1278,7 @@ class AdminDashboardController extends Controller
             $testimoni->foto_path = $newFotoPath;
         }
 
+        $testimoni->laboratorium_id = $this->resolveTargetLabId($request, $testimoni->laboratorium_id);
         $testimoni->nama     = $validated['nama'];
         $testimoni->role     = $validated['role'];
         $testimoni->angkatan = $validated['angkatan'] ?? null;
@@ -1198,15 +1300,22 @@ class AdminDashboardController extends Controller
     // MODUL KATALOG LAYANAN LABORATORIUM
     // =========================================================================
 
-    public function layanan(): View
+    public function layanan(Request $request): View
     {
-        $layananList = Layanan::orderBy('urutan')->paginate(15);
-        return view('admin.layanan.index', compact('layananList'));
+        $adminLabId = $this->resolveAdminLabId($request);
+        $query = Layanan::with('laboratorium')->orderBy('urutan');
+        if ($adminLabId) {
+            $query->where('laboratorium_id', $adminLabId);
+        }
+        $layananList = $query->paginate(15);
+        $labs = Laboratorium::orderBy('urutan')->orderBy('id')->get();
+        return view('admin.layanan.index', compact('layananList', 'labs', 'adminLabId'));
     }
 
     public function storeLayanan(Request $request): RedirectResponse
     {
         $validated = $request->validate([
+            'laboratorium_id'   => 'nullable|exists:laboratoriums,id',
             'judul'             => 'required|string|max:255',
             'sasaran'           => 'required|in:mahasiswa,dosen,umum',
             'deskripsi_singkat' => 'required|string',
@@ -1232,6 +1341,7 @@ class AdminDashboardController extends Controller
         }
 
         Layanan::create([
+            'laboratorium_id'   => $this->resolveTargetLabId($request),
             'judul'             => $validated['judul'],
             'slug'              => $slug,
             'sasaran'           => $validated['sasaran'],
@@ -1249,6 +1359,7 @@ class AdminDashboardController extends Controller
     public function updateLayanan(Request $request, Layanan $layanan): RedirectResponse
     {
         $validated = $request->validate([
+            'laboratorium_id'   => 'nullable|exists:laboratoriums,id',
             'judul'             => 'required|string|max:255',
             'sasaran'           => 'required|in:mahasiswa,dosen,umum',
             'deskripsi_singkat' => 'required|string',
@@ -1273,6 +1384,7 @@ class AdminDashboardController extends Controller
         }
 
         $layanan->update([
+            'laboratorium_id'   => $this->resolveTargetLabId($request, $layanan->laboratorium_id),
             'judul'             => $validated['judul'],
             'sasaran'           => $validated['sasaran'],
             'deskripsi_singkat' => $validated['deskripsi_singkat'],
@@ -1351,6 +1463,196 @@ class AdminDashboardController extends Controller
             'totalEventSelesai',
             'totalPraktikumAktif'
         ));
+    }
+
+    // =========================================================================
+    // MODUL MANAJEMEN LABORATORIUM DINAMIS (Superadmin Only)
+    // =========================================================================
+
+    public function laboratorium(): View
+    {
+        $laboratoriumList = Laboratorium::withCount([
+            'fasilitas',
+            'layanan',
+            'events',
+            'ruangLab',
+            'mataKuliahPraktikum',
+        ])->orderBy('urutan')->orderBy('id')->get();
+
+        return view('admin.laboratorium.index', compact('laboratoriumList'));
+    }
+
+    public function storeLaboratorium(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'kode'       => 'required|string|max:20',
+            'nama'       => 'required|string|max:150',
+            'singkatan'  => 'required|string|max:60',
+            'tagline'    => 'nullable|string|max:255',
+            'deskripsi'  => 'nullable|string',
+            'lokasi'     => 'nullable|string|max:150',
+            'urutan'     => 'nullable|integer|min:0',
+            'is_default' => 'nullable|boolean',
+            'is_active'  => 'nullable|boolean',
+            'logo'       => 'nullable|image|mimes:jpeg,png,jpg,webp|max:5120',
+        ]);
+
+        $baseSlug = Str::slug($validated['kode'] ?: $validated['singkatan']);
+        $slug = $baseSlug ?: 'lab';
+        $suffix = 1;
+        while (Laboratorium::where('slug', $slug)->exists()) {
+            $slug = $baseSlug . '-' . $suffix++;
+        }
+
+        $logoPath = null;
+        if ($request->hasFile('logo')) {
+            $logoPath = MediaStorage::store($request->file('logo'), 'laboratorium');
+            if (!$logoPath) {
+                $detail = MediaStorage::lastError() ? ' (' . MediaStorage::lastError() . ')' : '';
+                return back()->withInput()->with('error', 'Gagal mengunggah logo laboratorium ke storage server.' . $detail);
+            }
+        }
+
+        $isDefault = $request->boolean('is_default');
+        if ($isDefault) {
+            Laboratorium::query()->update(['is_default' => false]);
+        }
+
+        $lab = Laboratorium::create([
+            'kode'       => strtoupper(trim($validated['kode'])),
+            'slug'       => $slug,
+            'nama'       => $validated['nama'],
+            'singkatan'  => $validated['singkatan'],
+            'tagline'    => $validated['tagline'] ?? null,
+            'deskripsi'  => $validated['deskripsi'] ?? null,
+            'lokasi'     => $validated['lokasi'] ?? null,
+            'logo_path'  => $logoPath,
+            'is_default' => $isDefault,
+            'urutan'     => $validated['urutan'] ?? 0,
+            'is_active'  => $request->has('is_active') ? $request->boolean('is_active') : true,
+        ]);
+
+        $this->seedDefaultsForLab($lab);
+
+        return back()->with('success', "Laboratorium \"{$lab->nama}\" berhasil ditambahkan beserta template profil & statistik awalnya.");
+    }
+
+    public function updateLaboratorium(Request $request, Laboratorium $laboratorium): RedirectResponse
+    {
+        $validated = $request->validate([
+            'kode'       => 'required|string|max:20',
+            'nama'       => 'required|string|max:150',
+            'singkatan'  => 'required|string|max:60',
+            'tagline'    => 'nullable|string|max:255',
+            'deskripsi'  => 'nullable|string',
+            'lokasi'     => 'nullable|string|max:150',
+            'urutan'     => 'nullable|integer|min:0',
+            'is_default' => 'nullable|boolean',
+            'is_active'  => 'nullable|boolean',
+            'logo'       => 'nullable|image|mimes:jpeg,png,jpg,webp|max:5120',
+        ]);
+
+        if ($request->hasFile('logo')) {
+            $newLogo = MediaStorage::store($request->file('logo'), 'laboratorium');
+            if (!$newLogo) {
+                $detail = MediaStorage::lastError() ? ' (' . MediaStorage::lastError() . ')' : '';
+                return back()->withInput()->with('error', 'Gagal mengunggah logo laboratorium ke storage server.' . $detail);
+            }
+            MediaStorage::delete($laboratorium->logo_path);
+            $laboratorium->logo_path = $newLogo;
+        }
+
+        $isDefault = $request->boolean('is_default');
+        if ($isDefault) {
+            Laboratorium::where('id', '!=', $laboratorium->id)->update(['is_default' => false]);
+        } elseif ($laboratorium->is_default && !$isDefault) {
+            // Jangan biarkan tanpa lab default jika masih ada lab ini
+            $isDefault = true;
+        }
+
+        $laboratorium->kode       = strtoupper(trim($validated['kode']));
+        $laboratorium->nama       = $validated['nama'];
+        $laboratorium->singkatan  = $validated['singkatan'];
+        $laboratorium->tagline    = $validated['tagline'] ?? null;
+        $laboratorium->deskripsi  = $validated['deskripsi'] ?? null;
+        $laboratorium->lokasi     = $validated['lokasi'] ?? null;
+        $laboratorium->urutan     = $validated['urutan'] ?? $laboratorium->urutan;
+        $laboratorium->is_default = $isDefault;
+        $laboratorium->is_active  = $isDefault ? true : $request->boolean('is_active');
+        $laboratorium->save();
+
+        return back()->with('success', "Data laboratorium \"{$laboratorium->nama}\" berhasil diperbarui.");
+    }
+
+    public function setDefaultLaboratorium(Laboratorium $laboratorium): RedirectResponse
+    {
+        Laboratorium::query()->update(['is_default' => false]);
+        $laboratorium->update([
+            'is_default' => true,
+            'is_active'  => true,
+        ]);
+
+        return back()->with('success', "\"{$laboratorium->nama}\" ditetapkan sebagai Laboratorium Default saat halaman Home dibuka.");
+    }
+
+    public function destroyLaboratorium(Laboratorium $laboratorium): RedirectResponse
+    {
+        if (Laboratorium::count() <= 1) {
+            return back()->with('error', 'Minimal harus ada 1 laboratorium aktif di sistem.');
+        }
+
+        if ($laboratorium->is_default) {
+            return back()->with('error', 'Laboratorium default tidak dapat dihapus. Jadikan laboratorium lain sebagai default terlebih dahulu.');
+        }
+
+        MediaStorage::delete($laboratorium->logo_path);
+        $nama = $laboratorium->nama;
+        $laboratorium->delete();
+
+        if (session('admin_lab_id') == $laboratorium->id) {
+            session()->forget('admin_lab_id');
+        }
+
+        return back()->with('success', "Laboratorium \"{$nama}\" berhasil dihapus.");
+    }
+
+    private function seedDefaultsForLab(Laboratorium $lab): void
+    {
+        if (StatistikUmum::where('laboratorium_id', $lab->id)->doesntExist()) {
+            $defaultStats = [
+                ['key' => 'ruang_lab', 'label' => 'Ruang Praktikum', 'nilai' => '2', 'satuan' => ' Ruang', 'urutan' => 1],
+                ['key' => 'pc_workstation', 'label' => 'PC Workstation', 'nilai' => '40+', 'satuan' => '', 'urutan' => 2],
+                ['key' => 'asisten_lab', 'label' => 'Asisten Lab Aktif', 'nilai' => '8+', 'satuan' => '', 'urutan' => 3],
+                ['key' => 'integrasi', 'label' => 'Terintegrasi Online', 'nilai' => '100', 'satuan' => '%', 'urutan' => 4],
+            ];
+            foreach ($defaultStats as $st) {
+                StatistikUmum::create(array_merge($st, [
+                    'laboratorium_id' => $lab->id,
+                    'is_active'       => true,
+                ]));
+            }
+        }
+
+        if (ProfilLaboratorium::where('laboratorium_id', $lab->id)->doesntExist()) {
+            ProfilLaboratorium::create([
+                'laboratorium_id' => $lab->id,
+                'jabatan'         => 'kepala_lab',
+                'nama'            => 'Kepala ' . $lab->singkatan,
+                'gelar'           => 'S.Kom., M.Kom.',
+                'deskripsi'       => 'Mengkoordinasikan kegiatan praktikum, riset, dan layanan pada ' . $lab->nama . '.',
+                'urutan'          => 1,
+                'is_active'       => true,
+            ]);
+            ProfilLaboratorium::create([
+                'laboratorium_id' => $lab->id,
+                'jabatan'         => 'laboran',
+                'nama'            => 'Laboran ' . $lab->singkatan,
+                'gelar'           => 'S.Kom.',
+                'deskripsi'       => 'Pengelola operasional harian, peminjaman fasilitas, dan asistensi di ' . $lab->nama . '.',
+                'urutan'          => 2,
+                'is_active'       => true,
+            ]);
+        }
     }
 }
 

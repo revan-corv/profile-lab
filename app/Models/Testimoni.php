@@ -2,13 +2,17 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToLaboratorium;
 use Illuminate\Database\Eloquent\Model;
 
 class Testimoni extends Model
 {
+    use BelongsToLaboratorium;
+
     protected $table = 'testimoni';
 
     protected $fillable = [
+        'laboratorium_id',
         'nama',
         'role',
         'angkatan',

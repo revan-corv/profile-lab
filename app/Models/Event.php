@@ -2,12 +2,16 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToLaboratorium;
 use Illuminate\Database\Eloquent\Model;
 
 class Event extends Model
 {
+    use BelongsToLaboratorium;
+
     protected $table = 'events';
     protected $fillable = [
+        'laboratorium_id',
         'judul',
         'slug',
         'kategori',

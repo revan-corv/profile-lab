@@ -53,6 +53,11 @@
                                         @endif
                                     </div>
                                     <div>
+                                        @if($b->laboratorium)
+                                            <span class="px-2 py-0.5 rounded text-[10px] font-extrabold bg-amber-100 text-amber-800 mr-1 mb-1 inline-block">
+                                                {{ $b->laboratorium->kode }}
+                                            </span>
+                                        @endif
                                         <span class="px-2 py-0.5 rounded text-[10px] font-bold shrink-0 mb-1 inline-block
                                             {{ $b->kategori === 'Pengumuman' ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300' : 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300' }}">
                                             {{ $b->kategori }}
@@ -136,6 +141,8 @@
         <form action="{{ route('admin.berita.store') }}" method="POST" enctype="multipart/form-data" class="p-6 space-y-4 overflow-y-auto">
             @csrf
 
+            @include('admin.partials.lab-select')
+
             <div>
                 <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Judul Berita / Pengumuman <span class="text-red-500">*</span></label>
                 <input type="text" name="judul" required placeholder="Contoh: Pendaftaran Asisten Lab Semester Genap Resmi Dibuka"
@@ -201,6 +208,8 @@
         <form id="formEditBerita" action="" method="POST" enctype="multipart/form-data" class="p-6 space-y-4 overflow-y-auto">
             @csrf
             @method('PATCH')
+
+            @include('admin.partials.lab-select', ['id' => 'edit_berita_lab_id'])
 
             <div>
                 <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Judul Berita / Pengumuman <span class="text-red-500">*</span></label>
@@ -270,6 +279,8 @@ function bukaModalEditBerita(berita) {
     const form = document.getElementById('formEditBerita');
     form.action = "{{ url('/admin/berita') }}/" + berita.id;
 
+    const labSel = document.getElementById('edit_berita_lab_id');
+    if (labSel && berita.laboratorium_id) labSel.value = berita.laboratorium_id;
     document.getElementById('edit_berita_judul').value = berita.judul || '';
     document.getElementById('edit_berita_kategori').value = berita.kategori || 'Berita';
     document.getElementById('edit_berita_penulis').value = berita.penulis || 'Admin Lab SI';
