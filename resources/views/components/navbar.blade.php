@@ -3,106 +3,101 @@
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative">
             <div class="flex items-center justify-between gap-3 lg:gap-6 h-16 sm:h-17">
                 
-                <!-- Logo & Brand Identity -->
-                <a href="{{ route('home') }}#beranda" class="flex items-center gap-2.5 sm:gap-3 group shrink-0">
-                    <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center text-[#F4E6C1] font-extrabold text-xs shadow-xs p-0.5 shrink-0 ring-1 ring-[#7BA68D]/40 bg-[#172B4D] overflow-hidden">
-                        @if(!empty($activeLab?->logo_path))
-                            <img src="{{ str_starts_with($activeLab->logo_path, 'http') ? $activeLab->logo_path : asset('storage/' . $activeLab->logo_path) }}" alt="{{ $activeLab->nama }}" class="w-full h-full rounded-lg object-cover" onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');">
-                            <span class="hidden">{{ $activeLab->kode ?? 'SI' }}</span>
-                        @else
-                            <img src="{{ asset('logo_si_ai.jpg') }}" alt="Logo SI UTM" class="w-full h-full rounded-lg object-cover" onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');">
-                            <span class="hidden">{{ $activeLab?->kode ?? 'SI' }}</span>
-                        @endif
-                    </div>
-                    <div class="min-w-0">
-                        <span class="block text-sm sm:text-base font-extrabold tracking-tight text-[#172B4D] leading-tight whitespace-nowrap">
-                            {{ $activeLab?->singkatan ?? 'Laboratorium SI' }}
-                        </span>
-                        <p class="text-[11px] text-[#2E3D1F]/75 font-normal leading-tight truncate max-w-[155px] xl:max-w-[210px]">
-                            {{ $activeLab?->nama ?? 'Sistem Informasi • UTM' }}
-                        </p>
-                    </div>
-                </a>
+                <!-- Left: Mega-Dropdown 2 Kolom Laboratorium Dinamis -->
+                @if(isset($activeLabs) && $activeLabs->isNotEmpty())
+                    <div class="hidden md:block relative shrink-0" id="labMegaDropdownWrap">
+                        <button
+                            type="button"
+                            id="labMegaDropdownBtn"
+                            onclick="toggleLabMegaDropdown(event)"
+                            aria-expanded="false"
+                            aria-controls="labMegaDropdownPanel"
+                            class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#172B4D] hover:bg-[#0F1E38] active:bg-[#0B162A] text-white text-xs lg:text-sm font-semibold shadow-xs transition-all active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#172B4D]/40 cursor-pointer whitespace-nowrap"
+                        >
+                            <span>Laboratorium</span>
+                            <svg id="labMegaChevron" class="w-3.5 h-3.5 text-[#F28C28] transition-transform duration-200 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7" />
+                            </svg>
+                        </button>
 
-                <!-- Desktop Navigation Menu (Ganti Lab di kiri, Home di kanannya) -->
-                <nav class="hidden md:flex items-center gap-3 lg:gap-5 text-xs lg:text-sm font-medium shrink-0">
-                    <!-- Mega-Dropdown 2 Kolom: Laboratorium Dinamis -->
-                    @if(isset($activeLabs) && $activeLabs->isNotEmpty())
-                        <div class="relative" id="labMegaDropdownWrap">
-                            <button
-                                type="button"
-                                id="labMegaDropdownBtn"
-                                onclick="toggleLabMegaDropdown(event)"
-                                aria-expanded="false"
-                                aria-controls="labMegaDropdownPanel"
-                                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 active:bg-slate-200/70 text-slate-800 border border-slate-200 hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-300 font-semibold text-xs lg:text-sm transition-all cursor-pointer whitespace-nowrap shadow-2xs"
-                            >
-                                <span>Laboratorium</span>
-                                @if(!empty($activeLab?->kode))
-                                    <span class="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-extrabold uppercase tracking-wider">
-                                        {{ $activeLab->kode }}
-                                    </span>
-                                @endif
-                                <svg id="labMegaChevron" class="w-3.5 h-3.5 text-slate-500 transition-transform duration-200 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M19 9l-7 7-7-7" />
-                                </svg>
-                            </button>
-
-                            <!-- Panel Mega-Dropdown 2 Kolom -->
-                            <div
-                                id="labMegaDropdownPanel"
-                                class="hidden absolute left-0 mt-3 w-[520px] lg:w-[580px] max-w-[90vw] bg-white border border-slate-200 rounded-2xl shadow-xl p-4 z-50"
-                            >
-                                <div class="flex items-center justify-between gap-2 pb-2.5 mb-3 border-b border-slate-200">
-                                    <div>
-                                        <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-800">Pilih Laboratorium</span>
-                                        <p class="text-[11px] text-slate-500">Berpindah antar laboratorium akan menyesuaikan fasilitas, layanan, dan aktivitas</p>
-                                    </div>
-                                    <span class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-bold shrink-0">
-                                        {{ $activeLabs->count() }} Lab Aktif
-                                    </span>
+                        <!-- Panel Mega-Dropdown 2 Kolom -->
+                        <div
+                            id="labMegaDropdownPanel"
+                            class="hidden absolute left-0 mt-3 w-[520px] lg:w-[580px] max-w-[90vw] bg-white border border-slate-200 rounded-2xl shadow-xl p-4 z-50"
+                        >
+                            <div class="flex items-center justify-between gap-2 pb-2.5 mb-3 border-b border-slate-200">
+                                <div>
+                                    <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-800">Pilih Laboratorium</span>
+                                    <p class="text-[11px] text-slate-500">Berpindah antar laboratorium akan menyesuaikan fasilitas, layanan, dan aktivitas</p>
                                 </div>
+                                <span class="px-2.5 py-0.5 rounded-full bg-[#F4E6C1] text-[#172B4D] border border-[#7BA68D]/35 text-[10px] font-bold shrink-0">
+                                    {{ $activeLabs->count() }} Lab Aktif
+                                </span>
+                            </div>
 
-                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[65vh] overflow-y-auto pr-1">
-                                    @foreach($activeLabs as $labItem)
-                                        @php $isCurrentLab = $activeLab && $activeLab->id === $labItem->id; @endphp
-                                        <a
-                                            href="{{ route('lab.switch', $labItem->slug) }}"
-                                            class="group flex items-start gap-3 p-3 rounded-xl border transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-300 {{ $isCurrentLab ? 'bg-slate-100 text-slate-900 border-slate-300 shadow-2xs' : 'bg-white hover:bg-slate-50 active:bg-slate-100 text-slate-800 border-slate-200 hover:border-slate-300' }}"
-                                        >
-                                            <span class="w-9 h-9 rounded-xl shrink-0 font-extrabold text-xs flex items-center justify-center transition-colors {{ $isCurrentLab ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-700 group-hover:bg-slate-200 group-hover:text-slate-900' }}">
-                                                {{ $labItem->kode }}
-                                            </span>
-                                            <div class="min-w-0 flex-1">
-                                                <div class="flex items-center justify-between gap-1.5">
-                                                    <span class="text-xs font-bold truncate">{{ $labItem->singkatan }}</span>
-                                                    @if($isCurrentLab)
-                                                        <span class="px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 text-[10px] font-bold shrink-0">Aktif</span>
-                                                    @endif
-                                                </div>
-                                                <div class="text-[11px] font-medium truncate {{ $isCurrentLab ? 'text-slate-700' : 'text-slate-600' }}">
-                                                    {{ $labItem->nama }}
-                                                </div>
-                                                @if($labItem->tagline)
-                                                    <p class="text-[10px] mt-0.5 line-clamp-1 text-slate-500">
-                                                        {{ $labItem->tagline }}
-                                                    </p>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[65vh] overflow-y-auto pr-1">
+                                @foreach($activeLabs as $labItem)
+                                    @php $isCurrentLab = $activeLab && $activeLab->id === $labItem->id; @endphp
+                                    <a
+                                        href="{{ route('lab.switch', $labItem->slug) }}"
+                                        class="group flex items-start gap-3 p-3 rounded-xl border transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[#F28C28]/40 {{ $isCurrentLab ? 'bg-[#172B4D] text-white border-[#172B4D] shadow-sm' : 'bg-white hover:bg-[#F4E6C1]/40 active:bg-[#F4E6C1]/60 text-slate-800 border-slate-200 hover:border-[#F28C28]/60' }}"
+                                    >
+                                        <span class="w-9 h-9 rounded-xl shrink-0 font-extrabold text-xs flex items-center justify-center transition-colors {{ $isCurrentLab ? 'bg-[#F28C28] text-white' : 'bg-slate-100 text-[#172B4D] group-hover:bg-[#F28C28] group-hover:text-white' }}">
+                                            {{ $labItem->kode }}
+                                        </span>
+                                        <div class="min-w-0 flex-1">
+                                            <div class="flex items-center justify-between gap-1.5">
+                                                <span class="text-xs font-bold truncate">{{ $labItem->singkatan }}</span>
+                                                @if($isCurrentLab)
+                                                    <span class="px-1.5 py-0.5 rounded bg-[#F28C28] text-white text-[10px] font-bold shrink-0">Aktif</span>
                                                 @endif
                                             </div>
-                                        </a>
-                                    @endforeach
-                                </div>
+                                            <div class="text-[11px] font-medium truncate {{ $isCurrentLab ? 'text-[#F4E6C1]' : 'text-slate-600' }}">
+                                                {{ $labItem->nama }}
+                                            </div>
+                                            @if($labItem->tagline)
+                                                <p class="text-[10px] mt-0.5 line-clamp-1 {{ $isCurrentLab ? 'text-white/75' : 'text-slate-500' }}">
+                                                    {{ $labItem->tagline }}
+                                                </p>
+                                            @endif
+                                        </div>
+                                    </a>
+                                @endforeach
                             </div>
                         </div>
-                    @endif
+                    </div>
+                @endif
 
-                    <a href="{{ route('home') }}" class="{{ request()->routeIs('home') ? 'text-[#F28C28] font-bold' : 'text-[#172B4D] hover:text-[#F28C28]' }} transition-colors whitespace-nowrap">Home</a>
-                    <a href="{{ route('fasilitas') }}" class="{{ request()->routeIs('fasilitas') ? 'text-[#F28C28] font-bold' : 'text-[#172B4D] hover:text-[#F28C28]' }} transition-colors whitespace-nowrap">Fasilitas</a>
-                    <a href="{{ route('layanan') }}" class="{{ request()->routeIs('layanan') ? 'text-[#F28C28] font-bold' : 'text-[#172B4D] hover:text-[#F28C28]' }} transition-colors whitespace-nowrap">Layanan</a>
-                    <a href="{{ route('riset') }}" class="{{ request()->routeIs('riset') ? 'text-[#F28C28] font-bold' : 'text-[#172B4D] hover:text-[#F28C28]' }} transition-colors whitespace-nowrap">Riset</a>
-                    <a href="{{ route('aktifitas') }}" class="{{ request()->routeIs('aktifitas') ? 'text-[#F28C28] font-bold' : 'text-[#172B4D] hover:text-[#F28C28]' }} transition-colors whitespace-nowrap">Aktifitas</a>
-                    <a href="{{ route('komunitas') }}" class="{{ request()->routeIs('komunitas') ? 'text-[#F28C28] font-bold' : 'text-[#172B4D] hover:text-[#F28C28]' }} transition-colors whitespace-nowrap">Komunitas</a>
-                </nav>
+                <!-- Center: Logo & Nama Singkat Lab tepat di sebelah Menu Navigasi -->
+                <div class="flex items-center gap-3 lg:gap-4 min-w-0 shrink-0">
+                    <!-- Logo & Brand Identity (Compact Single-Line) -->
+                    <a href="{{ route('home') }}#beranda" class="inline-flex items-center gap-2 py-1 px-2 -ml-2 md:ml-0 rounded-xl hover:bg-[#F4E6C1]/45 group shrink-0 transition-colors">
+                        <div class="w-8 h-8 rounded-lg flex items-center justify-center text-[#F4E6C1] font-extrabold text-xs shadow-xs p-0.5 shrink-0 ring-1 ring-[#F28C28]/45 group-hover:ring-[#F28C28] bg-[#172B4D] overflow-hidden transition-all">
+                            @if(!empty($activeLab?->logo_path))
+                                <img src="{{ str_starts_with($activeLab->logo_path, 'http') ? $activeLab->logo_path : asset('storage/' . $activeLab->logo_path) }}" alt="{{ $activeLab->nama }}" class="w-full h-full rounded-md object-cover" onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');">
+                                <span class="hidden">{{ $activeLab->kode ?? 'SI' }}</span>
+                            @else
+                                <img src="{{ asset('logo_si_ai.jpg') }}" alt="Logo SI UTM" class="w-full h-full rounded-md object-cover" onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');">
+                                <span class="hidden">{{ $activeLab?->kode ?? 'SI' }}</span>
+                            @endif
+                        </div>
+                        <span class="text-xs lg:text-sm font-medium text-[#172B4D] group-hover:text-[#F28C28] transition-colors whitespace-nowrap">
+                            {{ $activeLab?->singkatan ?? 'Laboratorium SI' }}
+                        </span>
+                    </a>
+
+                    <span class="hidden md:block h-5 w-px bg-[#7BA68D]/40 shrink-0" aria-hidden="true"></span>
+
+                    <!-- Desktop Navigation Menu -->
+                    <nav class="hidden md:flex items-center gap-3 lg:gap-5 text-xs lg:text-sm font-medium shrink-0">
+                        <a href="{{ route('home') }}" class="{{ request()->routeIs('home') ? 'text-[#F28C28] font-bold' : 'text-[#172B4D] hover:text-[#F28C28]' }} transition-colors whitespace-nowrap">Home</a>
+                        <a href="{{ route('fasilitas') }}" class="{{ request()->routeIs('fasilitas') ? 'text-[#F28C28] font-bold' : 'text-[#172B4D] hover:text-[#F28C28]' }} transition-colors whitespace-nowrap">Fasilitas</a>
+                        <a href="{{ route('layanan') }}" class="{{ request()->routeIs('layanan') ? 'text-[#F28C28] font-bold' : 'text-[#172B4D] hover:text-[#F28C28]' }} transition-colors whitespace-nowrap">Layanan</a>
+                        <a href="{{ route('riset') }}" class="{{ request()->routeIs('riset') ? 'text-[#F28C28] font-bold' : 'text-[#172B4D] hover:text-[#F28C28]' }} transition-colors whitespace-nowrap">Riset</a>
+                        <a href="{{ route('aktifitas') }}" class="{{ request()->routeIs('aktifitas') ? 'text-[#F28C28] font-bold' : 'text-[#172B4D] hover:text-[#F28C28]' }} transition-colors whitespace-nowrap">Aktifitas</a>
+                        <a href="{{ route('komunitas') }}" class="{{ request()->routeIs('komunitas') ? 'text-[#F28C28] font-bold' : 'text-[#172B4D] hover:text-[#F28C28]' }} transition-colors whitespace-nowrap">Komunitas</a>
+                    </nav>
+                </div>
 
                 <!-- Action Button: Login Mahasiswa UTM / Pengaturan Akun User -->
                 <div class="hidden md:flex items-center gap-2 shrink-0">
@@ -182,8 +177,8 @@
                                 @foreach($activeLabs as $labItem)
                                     @php $isCurrentLab = $activeLab && $activeLab->id === $labItem->id; @endphp
                                     <a href="{{ route('lab.switch', $labItem->slug) }}"
-                                       class="flex items-center gap-2 p-2 rounded-xl border text-xs font-bold transition {{ $isCurrentLab ? 'bg-slate-100 text-slate-900 border-slate-300' : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-200' }}">
-                                        <span class="px-1.5 py-0.5 rounded text-[10px] {{ $isCurrentLab ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-700' }}">{{ $labItem->kode }}</span>
+                                       class="flex items-center gap-2 p-2 rounded-xl border text-xs font-bold transition {{ $isCurrentLab ? 'bg-[#172B4D] text-white border-[#172B4D]' : 'bg-white hover:bg-[#F4E6C1]/40 text-[#172B4D] border-[#7BA68D]/40' }}">
+                                        <span class="px-1.5 py-0.5 rounded text-[10px] {{ $isCurrentLab ? 'bg-[#F28C28] text-white' : 'bg-[#F28C28]/15 text-[#F28C28]' }}">{{ $labItem->kode }}</span>
                                         <span class="truncate">{{ $labItem->singkatan }}</span>
                                     </a>
                                 @endforeach
