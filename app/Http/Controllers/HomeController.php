@@ -17,6 +17,7 @@ use App\Models\ThreadVote;
 use App\Models\StatistikUmum;
 use App\Models\ProfilLaboratorium;
 use App\Models\Berita;
+use App\Models\Laboratorium;
 use App\Models\Galeri;
 use App\Models\Testimoni;
 use App\Models\Faq;
@@ -64,6 +65,25 @@ class HomeController extends Controller
         $dosen      = Dosen::where('is_active', true)->get();
         $stats      = StatistikUmum::forLab($activeLab)->where('is_active', true)->orderBy('urutan')->get();
         $profils    = ProfilLaboratorium::forLab($activeLab)->where('is_active', true)->orderBy('urutan')->get();
+
+        // Samakan bagian Kepala Laboratorium Lab TI dengan Lab BIS
+        if ($activeLab && $activeLab->slug === 'ti') {
+            $bisLab = Laboratorium::where('slug', 'bis')->first();
+            if ($bisLab) {
+                $bisKepalaLab = ProfilLaboratorium::forLab($bisLab)
+                    ->where('jabatan', 'kepala_lab')
+                    ->where('is_active', true)
+                    ->orderBy('urutan')
+                    ->first();
+
+                if ($bisKepalaLab) {
+                    $profils = $profils
+                        ->reject(fn ($item) => $item->jabatan === 'kepala_lab')
+                        ->push($bisKepalaLab)
+                        ->values();
+                }
+            }
+        }
         $beritaList = Berita::forLab($activeLab)->where('is_active', true)->latest('published_at')->take(3)->get();
         $galeriList = Galeri::forLab($activeLab)->where('is_active', true)->orderBy('urutan')->get();
         $testimoni  = Testimoni::forLab($activeLab)->where('is_active', true)->orderBy('urutan')->get();
